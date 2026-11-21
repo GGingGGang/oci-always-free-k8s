@@ -1,50 +1,61 @@
-# terraform
+# Terraform
 
-OCI 인프라 프로비저닝. VCN, OKE Basic Cluster, ARM A1.Flex 노드 풀, HeatWave MySQL Free, KMS (OpenBao auto-unseal), IAM (NSG / Dynamic Group / Policy), Object Storage.
+OCI에 OKE Basic Cluster와 ARM 워커 노드 풀을 구성한다. Terraform은 클러스터용 VCN과 서브넷, HeatWave MySQL, OpenBao 자동 언실용 KMS 키와 IAM 정책, Object Storage 버킷도 관리한다.
 
-## 1. 전제 조건
+## 준비
 
-- OCI 유료 계정 (Pay As You Go / Universal Credits) — OKE는 Free Tier 계정 미지원
-- Terraform `>= 1.12.0` (`oci` 백엔드 요구, §2-2)
-- OCI API Key (`.pem`) + fingerprint + tenancy/user OCID
-- SSH 공개키 (워커 노드 접근용)
-- OCI CLI — kubeconfig 생성 시 사용
+- Terraform 1.12.0 이상
+- OCI CLI와 `~/.oci/config`의 `DEFAULT` 프로필
+- OCI API 키 파일, fingerprint, tenancy와 사용자 OCID, 리소스를 생성할 compartment OCID
+- 워커에 등록할 SSH 공개키, MySQL 관리자 비밀번호, OKE API 접근을 허용할 CIDR
+- 검증에 사용할 `kubectl`
 
-## 2. 설치
+배포할 계정과 리전의 무료 리소스 조건은 [Oracle Always Free 안내](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)에서 확인한다.
 
-아래 명령은 `terraform/` 디렉터리에서 실행한다. OCI CLI와 백엔드에 사용할 `~/.oci/config`의 `DEFAULT` 프로필을 설정하고 버킷 생성 및 state 객체 읽기/쓰기 권한을 준비한다. Provider의 `terraform.tfvars` 인증과 백엔드 인증은 별개다.
+## 설치
 
-### 2-1. 인증 정보 작성
+아래 명령은 `terraform/` 디렉터리에서 실행한다. OCI Provider 인증은 `terraform.tfvars`에 입력한다. OCI CLI와 state 백엔드는 `~/.oci/config`의 `DEFAULT` 프로필을 사용한다.
+
+### 1. 입력값 설정
 
 ```bash
 cp terraform.tfvars.example terraform.tfvars
-# tenancy_ocid, user_ocid, fingerprint, private_key_path, region,
-# compartment_ocid, ssh_authorized_keys, db_admin_password, allowed_cidr 채움
 ```
 
-`private_key_path`는 `./secrets/oci-api-key.pem` 권장 (`*.pem`은 `.gitignore` 적용).
+| 입력값 | 설정 |
+| --- | --- |
+| `tenancy_ocid`, `user_ocid`, `fingerprint`, `private_key_path`, `region` | OCI Provider 인증과 대상 리전. 예제의 키 경로는 `./secrets/oci-api-key.pem`이다. |
+| `compartment_ocid` | OCI 리소스를 배치할 compartment |
+| `ssh_authorized_keys` | 워커 노드에 등록할 SSH 공개키 내용 |
+| `db_admin_password` | HeatWave MySQL 관리자 비밀번호 |
+| `allowed_cidr` | OKE API 접근을 허용할 CIDR. 단일 IPv4 주소는 `/32`로 지정한다. |
+| `kubernetes_version` | OKE 클러스터와 노드 풀의 Kubernetes 버전. 기본값은 `v1.34.2`다. |
+| `object_storage_buckets` | 생성할 애플리케이션 버킷 목록. 기본값은 `["bao-snapshots"]`다. |
 
-### 2-2. remote state 백엔드
+`terraform.tfvars`, `*.local.*`, `*.pem`, `*.ppk`, `*.pub`는 Git 추적 제외 패턴에 포함된다. `db_admin_password`는 Terraform 출력에서 마스킹되며 state에 기록된다.
 
-state 는 OCI Object Storage 의 네이티브 `oci` 백엔드에 저장 (Terraform ≥ 1.12 필요 — 백엔드 자체가 1.12.0 도입, changelog #34465, 2026-07 확인). 잠금은 Object Storage `If-None-Match` 헤더 기반으로 백엔드가 자체 지원.
+### 2. OCI Object Storage 백엔드 설정
 
-버킷은 1회 수동 생성 (state 를 담을 통이라 terraform 자신으로 못 만듦 — 닭-달걀):
+Terraform은 `oci` 백엔드에 state를 저장한다. `terraform init` 전에 state 버킷을 생성한다. 백엔드 인증 프로필에는 state 객체 읽기·쓰기 권한이 필요하다. 버킷 버저닝을 활성화하면 이전 state 버전을 보관할 수 있다.
 
 ```bash
 oci os bucket create --name tfstate \
-  --compartment-id <tenancy-ocid> --versioning Enabled
+  --compartment-id '<compartment-ocid>' --versioning Enabled
+
+cp backend.hcl.example backend.local.hcl
+oci os ns get
 ```
 
-`--versioning Enabled` — state 파일 이력 보존 (잘못된 apply 후 이전 버전 복구 경로).
+`backend.local.hcl`에 조회한 `namespace`와 버킷의 `region`을 입력한다. 예제는 버킷 `tfstate`, state 키 `oci-always-free-k8s/terraform.tfstate`, 인증 방식 `APIKey`를 사용한다.
 
-백엔드 값은 커밋하지 않고 `backend.local.hcl` 로 주입 (`*.local.*` gitignore):
+### 3. 적용
+
+적용 전에 대상 리전에서 지원하는 Kubernetes 버전과 노드 풀 이미지 옵션을 확인한다.
 
 ```bash
-cp backend.hcl.example backend.local.hcl
-# namespace(oci os ns get), region 채움
+oci ce cluster-options get --cluster-option-id all
+oci ce node-pool-options get --node-pool-option-id all
 ```
-
-### 2-3. 적용
 
 ```bash
 terraform init -backend-config=backend.local.hcl
@@ -52,133 +63,72 @@ terraform plan
 terraform apply
 ```
 
-기존 로컬 state 에서 이관할 때는 `terraform init -backend-config=backend.local.hcl -migrate-state` — 이관 후 `terraform plan` 이 no-op 인지 확인하고 로컬 `terraform.tfstate*` 는 백업 후 삭제 (state 에 `db_admin_password` 등 민감값 포함 — 로컬 잔존 사본 자체가 리스크).
+기존 로컬 state를 이관하려면 `terraform init -backend-config=backend.local.hcl -migrate-state`로 초기화한다. 이관 후 `terraform plan`에 예상하지 않은 변경이 없는지 확인하고, 로컬 `terraform.tfstate*` 사본을 민감 정보로 관리한다.
 
-### 2-4. kubeconfig 생성
+### 4. kubeconfig 생성 및 확인
 
 ```bash
 oci ce cluster create-kubeconfig \
   --cluster-id "$(terraform output -raw oke_cluster_id)" \
   --file ~/.kube/config \
-  --region <your-region> \
+  --region '<your-region>' \
   --token-version 2.0.0
-```
 
-## 3. 검증
-
-```bash
 terraform output
 kubectl get nodes -o wide
 kubectl get svc -A
 ```
 
-노드 2개가 `Ready` 상태로 보이는지 확인한다. `terraform output`의 `heatwave_ip`/`heatwave_port`는 private DB endpoint이며 현재 DB ingress는 워커 서브넷의 TCP 3306만 허용한다. Bastion 등 다른 경로에는 별도 네트워크 규칙이 필요하다.
+`<your-region>`에는 클러스터를 생성한 리전을 입력한다. `kubectl get nodes`에서 워커 노드 2개가 `Ready`인지 확인한다.
 
-## 4. 결정
+## 모듈과 네트워크
 
-### Basic Cluster
+| 모듈 | 관리 리소스 |
+| --- | --- |
+| `networking` | VCN `10.0.0.0/16`, 서브넷 4개, 라우트 테이블, Security List, Internet Gateway, NAT Gateway, Service Gateway |
+| `oke` | OKE Basic Cluster, 공인 API 엔드포인트, A1.Flex 워커 노드 풀 |
+| `database` | DB 서브넷의 HeatWave MySQL `MySQL.Free` 인스턴스. 데이터 스토리지 설정은 50 GB다. |
+| `kms` | `DEFAULT` Vault와 OpenBao 자동 언실용 소프트웨어 보호 AES-256 키 |
+| `iam` | OKE API용 NSG, tenancy의 `dg-oke-workers` Dynamic Group, KMS 키 사용 정책 |
+| `object-storage` | 입력 목록의 애플리케이션 버킷. 버킷은 Standard 티어에 비공개로 생성하며 버저닝을 비활성화한다. |
 
-Enhanced ($0.10/h) 대신 Basic 선택. 컨트롤 플레인은 무료이며 워커는 A1.Flex를 사용한다. 부트/블록 볼륨, Object Storage, 네트워크 등의 사용량과 기존 tenancy 사용량에 따라 비용이 발생할 수 있다. Virtual Nodes와 컨트롤 플레인 SLA는 미지원이며, 필수 OKE add-on의 사용자 지정은 유지가 보장되지 않는다.
+`oke`는 `networking`의 서브넷과 `iam`의 NSG를 사용한다. `database`는 `networking`의 DB 서브넷을 사용한다. `iam`은 VCN과 `kms`의 언실 키 OCID를 참조한다. Dynamic Group은 대상 compartment의 인스턴스를 매칭하며, 정책은 인스턴스 신원에 해당 언실 키 하나를 대상으로 `use keys` 권한을 부여한다.
 
-### Flannel Overlay CNI
+`object_storage_buckets = []`로 설정하면 애플리케이션 버킷 생성 없이 namespace와 S3 호환 엔드포인트를 조회할 수 있다. S3 호환 자격 증명이 필요한 소비처에는 OCI에서 별도로 발급한 Customer Secret Key를 설정한다.
 
-`cluster_pod_network_options.cni_type = "FLANNEL_OVERLAY"`. 이 구성은 Flannel을 사용한다. Pod CIDR `10.244.0.0/16`, Service CIDR `10.96.0.0/16`.
+| 서브넷 | CIDR | 유형 | 용도 |
+| --- | --- | --- | --- |
+| `subnet-oke-api` | `10.0.0.0/28` | 공개 | OKE API 엔드포인트 |
+| `subnet-public` | `10.0.1.0/28` | 공개 | OCI Load Balancer |
+| `subnet-workers` | `10.0.102.0/24` | 비공개 | OKE 워커 노드 |
+| `subnet-db` | `10.0.201.0/28` | 비공개 | HeatWave MySQL |
 
-### ARM A1.Flex × 2 노드
+- OKE는 Flannel Overlay를 사용한다. Pod CIDR은 `10.244.0.0/16`, Service CIDR은 `10.96.0.0/16`이다.
+- 노드 풀은 `VM.Standard.A1.Flex` 2대를 배치한다. 각 노드에 2 OCPU와 12 GB 메모리를 할당한다. A1.Flex용 Oracle Linux 8 aarch64 이미지 조회 결과에서 가장 최근에 생성된 이미지를 선택한다. [노드 초기화 스크립트](./modules/oke/scripts/node_pool_init.sh)는 루트 파일시스템을 확장하고 인스턴스 메타데이터에서 받은 OKE 초기화 스크립트를 실행한다.
+- 워커 서브넷의 인터넷 송신은 NAT Gateway를 거친다. Service Gateway는 이름이 `All `로 시작하는 리전의 서비스 목록 항목을 사용한다.
+- OKE API 서브넷의 Security List는 워커 서브넷에서 오는 TCP 6443과 12250을 허용한다. OKE API에 연결한 NSG는 `allowed_cidr`에서 오는 TCP 6443, 80, 443을 허용한다. 공개 Load Balancer 서브넷의 Security List는 모든 IPv4 주소에서 오는 TCP 80과 443을 허용한다.
+- DB 서브넷의 Security List는 워커 서브넷에서 오는 TCP 3306과 VCN으로 향하는 TCP 송신을 허용한다.
 
-`VM.Standard.A1.Flex`, 노드당 2 OCPU / 12 GB, 2노드 합계 4 OCPU / 24 GB를 선언한다. [Oracle Always Free 안내](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)는 홈 리전의 A1 VM에 대해 모든 tenancy에 월 1,500 OCPU-hour / 9,000 GB-hour를 제공하며 Always Free tenancy에서는 2 OCPU / 12 GB에 해당한다고 설명한다. 이 프로젝트의 PAYG 계정에는 4 OCPU / 24 GB 무료 조건이 적용되므로 위 워커 구성은 그 조건에 맞춘다.
+## 출력
 
-### 이미지 동적 조회 (regex)
+| 출력 이름 | 용도 |
+| --- | --- |
+| `vcn_id`, `subnet_oke_api_id`, `subnet_pub_id`, `subnet_workers_id`, `subnet_db_id` | VCN과 서브넷 OCID |
+| `oke_cluster_id`, `oke_cluster_endpoint`, `oke_node_pool_id` | kubeconfig 생성에 사용할 클러스터 OCID, 공인 API 엔드포인트, 노드 풀 OCID |
+| `nsg_public_id` | OKE API에 연결한 NSG의 OCID |
+| `heatwave_ip`, `heatwave_port` | HeatWave MySQL의 비공개 접속 주소와 포트 |
+| `kms_unseal_key_id`, `kms_crypto_endpoint`, `kms_management_endpoint` | OpenBao 자동 언실용 KMS 키 OCID와 엔드포인트 |
+| `object_storage_namespace`, `object_storage_s3_endpoint`, `object_storage_buckets` | Object Storage namespace, S3 호환 엔드포인트, 생성한 애플리케이션 버킷 목록 |
 
-`Oracle-Linux-8\.\d+-aarch64-.*` 정규식으로 리전별 최신 ARM 이미지 조회. `sort_by=TIMECREATED DESC`로 조건에 맞는 가장 최근 빌드를 선택한다. 이 필터는 Kubernetes 버전이나 OKE 지원 이미지 목록을 확인하지 않으므로 적용 전 `oci ce node-pool-options get --node-pool-option-id all`로 호환성을 확인한다.
+S3 호환 엔드포인트 형식은 `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`이다.
 
-### NSG 기반 admin 접근 제한
+## 설정 변경과 삭제
 
-`oci_core_network_security_group.public_access` — `allowed_cidr` 에서 TCP 6443(OKE API) / 443 / 80 만 허용 (포트 명시, `protocol all` 비채택 — 허용 IP 침해 시에도 도달 포트 최소화). 현재 OKE API endpoint(`endpoint_nsg_ids`)에만 부착 — LoadBalancer(Gateway API가 프로비전하는 NLB)는 `kubernetes/infra/istio/gateway.yaml`의 `infrastructure.annotations`에 NSG 지정이 없어 미부착 상태. Security List와 NSG의 허용 규칙은 합집합이므로 Security List가 `0.0.0.0/0`을 허용하면 NSG가 이를 차단하지 못한다. 현재 API subnet Security List의 6443 ingress는 워커 CIDR만 허용한다. CIDR 변경은 `terraform apply` 한 번으로 동기.
+- `allowed_cidr`를 변경한 뒤 `terraform apply`로 OKE API의 NSG 규칙을 갱신한다.
+- 워커와 DB는 [루트 모듈](./main.tf)이 조회한 첫 번째 Availability Domain(AD)을 사용한다. `Out of host capacity` 오류가 발생해 다른 AD에 배치하려면 `local.availability_domain`에서 AD 선택을 변경한다.
+- MySQL 관리자 비밀번호를 변경할 때는 `terraform.tfvars`의 `db_admin_password`를 갱신하고 `terraform plan`에서 변경 내용을 확인한 뒤 적용한다.
+- `terraform destroy`는 관리 리소스를 의존 관계의 역순으로 삭제한다. DB는 삭제 보호가 꺼져 있고, 자동 백업을 삭제하며, 최종 백업을 생성하지 않도록 설정되어 있다.
 
-### KMS — OpenBao auto-unseal 키
+## CI
 
-`kms` 모듈: Standard Vault(`DEFAULT`) + AES-256 키 1개. `protection_mode = "SOFTWARE"` — software-protected 키는 과금 없음 (HSM 키 버전에도 무료 한도 적용). FIPS HSM 경계 포기 트레이드오프.
-
-### Dynamic Group + Policy — instance principal
-
-`iam` 모듈: 워커 인스턴스를 compartment 단위로 매칭하는 Dynamic Group + `use keys` 를 `target.key.id` (unseal 키 1개)로 한정하는 Policy. API key 파일을 Pod 에 배포하지 않고 인스턴스 신원으로 KMS 호출. compartment 내 모든 인스턴스가 매칭되는 폭발 반경은 키 1개 한정 + `use` verb 로 제한.
-
-### Service Gateway "All Services" 명시적 선택
-
-```hcl
-all_services = [
-  for s in data.oci_core_services.all.services :
-  s if startswith(s.name, "All ")
-][0]
-```
-
-`services[0]` 인덱스는 리전마다 순서가 달라 Object Storage 한정 SGW가 잡힐 수 있음. `"All <Region> Services in Oracle Services Network"` 를 이름 prefix로 명시적 필터.
-
-### 4-subnet 분리
-
-| Subnet | CIDR | 유형 | 용도 |
-|--------|------|------|------|
-| subnet-oke-api | 10.0.0.0/28 | Public | OKE API endpoint |
-| subnet-public | 10.0.1.0/28 | Public | OCI Load Balancer |
-| subnet-workers | 10.0.102.0/24 | Private | Worker nodes |
-| subnet-db | 10.0.201.0/28 | Private | HeatWave MySQL |
-
-DB route table은 Service Gateway 경로를 갖지만 DB Security List의 egress는 VCN CIDR의 TCP만 허용하므로 OCI 서비스 접근을 보장하지 않는다. DB는 인터넷에 노출되지 않는다. 워커는 NAT Gateway로 image pull / OS 업데이트.
-
-### HeatWave MySQL.Free
-
-`MySQL.Free` shape, 50 GiB. Always Free는 tenancy의 홈 리전에서 DB 시스템 1개로 제한된다. `deletion_policy.is_delete_protected = false` — terraform destroy 시 함께 제거. 운영 데이터 유의.
-
-### terraform 모듈 분리
-
-`networking` → `oke` / `iam` / `database` 의존. `kms` 는 독립, `iam` 이 unseal 키 OCID 를 참조. `object-storage` 도 독립. 모듈별 책임 명확, 부분 적용 가능.
-
-```
-networking ──┬──► oke
-             ├──► iam ◄── kms (unseal_key_id)
-             └──► database
-object-storage (독립)
-```
-
-### object-storage 모듈
-
-`bucket_names` 리스트로 버킷 일괄 생성. **기본값에 `bao-snapshots`(OpenBao raft snapshot) 1개 포함 — 나머지 소비처(Loki/Velero)는 준비 시점에 추가.** `bucket_names = []` 면 버킷 리소스 0개, namespace 조회(read-only)와 endpoint output 만 확보. `NoPublicAccess` + 버저닝 비활성 (Loki compactor 가 retention 직접 관리). namespace + S3-compat endpoint 를 output 으로 노출 — `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`. S3 자격(Customer Secret Key)은 **state 오염 회피로 terraform 미포함** — 콘솔에서 수동 발급 후 소비처(k8s Secret/OpenBao)에 주입.
-
-### CI — GitHub Actions fmt/validate
-
-`.github/workflows/terraform-ci.yml` — `terraform/**` 변경이 있는 push(main)/PR 에서 GitHub-hosted runner 가 `terraform fmt -check -recursive` → `terraform init -backend=false` → `terraform validate` 를 실행. `-backend=false` 라 remote state / OCI 자격증명에 접근하지 않음 → GitHub Secrets 불요. 검사 실패 = 워크플로 실패(차단). `terraform plan` 은 실 자격증명이 필요해 CI 범위 제외. terraform 버전은 미핀 — 액션 기본(latest)이 `required_version >= 1.12.0` 을 충족.
-
-## 5. 주의 사항
-
-### A1 capacity error
-
-OCI 리전별 ARM 노드 가용성 부족 시 `Out of host capacity` 에러. 적용 실패 시 재시도하거나 다른 AD (`availability_domain`) 시도. `local.availability_domain = ...availability_domains[0].name` 이라 AD 변경은 코드 수정 필요.
-
-### `allowed_cidr` 변경 시 NSG drift
-
-CIDR 변경 후 `terraform apply` 즉시 NSG가 갱신됨. 이전 IP에서 활성 연결 중인 kubectl 세션이 끊김. 작업 IP 바뀌면 사전 갱신.
-
-### kubernetes_version 리전 가용성
-
-default `v1.34.2`가 리전에서 미지원일 수 있음. 적용 전 `oci ce cluster-options get --cluster-option-id all`로 가용 버전 확인.
-
-### db_admin_password rotation
-
-`sensitive = true`로 plan/apply 출력에서 마스킹. tfvars 자체는 `.gitignore` 적용. 회전 시 `terraform.tfvars`의 값을 갱신하고 `terraform plan`으로 변경을 확인한 뒤 적용한다. 콘솔에서만 변경하면 선언된 값과 불일치할 수 있다.
-
-### secrets/ 폴더
-
-`secrets/oci-api-key.pem`, `secrets/bastion.pem` 등 키 자산은 `*.pem`/`*.ppk`/`*.pub` gitignore 패턴으로 추적 제외. 본 폴더는 컨벤션이며 임의 경로 사용 가능.
-
-### 모듈 그래프와 destroy 순서
-
-`terraform destroy`는 의존 역순으로 자동 처리. 단 HeatWave MySQL은 삭제까지 5~10분 소요. 중간에 중단하면 stuck 가능 → 완전 종료까지 대기.
-
-### KMS vault 삭제 대기
-
-OCI KMS vault 는 즉시 삭제 불가 — 최소 7일 pending deletion 후 삭제됨. destroy 후 같은 display_name 재생성은 가능하지만 pending 상태의 vault 가 콘솔에 남아있음에 유의.
-
-### Dynamic Group 은 tenancy 레벨
-
-`oci_identity_dynamic_group` 은 compartment 가 아닌 tenancy(루트)에 생성됨 — `tenancy_ocid` 필요. 같은 tenancy 에서 이름(`dg-oke-workers`) 충돌 시 apply 실패.
+[Terraform CI](../.github/workflows/terraform-ci.yml)는 `terraform/**` 또는 워크플로 파일이 변경된 main 브랜치 push와 pull request에서 실행된다. 검사 명령은 `terraform fmt -check -recursive -diff`, `terraform init -backend=false`, `terraform validate`다.

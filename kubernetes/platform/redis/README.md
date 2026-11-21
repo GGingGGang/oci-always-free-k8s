@@ -1,74 +1,48 @@
-# Redis (cache)
+# Redis 캐시
 
-MSA 워크로드용 인메모리 캐시. cache-aside 패턴 — source of truth 는 DB(HeatWave MySQL), Redis 는 읽기 가속 계층. ephemeral(PV 0).
+[redis.yaml](redis.yaml)은 `data` 네임스페이스에 Redis Deployment, ConfigMap, ClusterIP Service를 배포한다. 앱은 클러스터 DNS 주소 `redis.data.svc.cluster.local:6379`로 접속한다.
 
-참조:
-- https://redis.io/docs/latest/operate/oss_and_stack/management/config/ (2026-06 확인)
+## 설치
 
-## 1. 전제 조건
+[네임스페이스 매니페스트](../../infra/namespaces/namespaces.yaml)로 `data`를 준비한다. 이 네임스페이스에는 Pod Security Admission의 `baseline` 정책과 Istio ambient 라벨이 설정되어 있다.
 
-- `data` 네임스페이스 + PSA `enforce=baseline` + Istio ambient (`../../infra/namespaces/`)
-- 이미지: `docker.io/redis:8.6.4-alpine` (`redis.yaml` 핀, 멀티아치 = ARM64 A1.Flex). 설치 전 태그/아치 확인:
-  ```bash
-  docker manifest inspect redis:8.6.4-alpine | grep arm64
-  ```
+[Argo CD의 `redis` Application](../argocd/apps/redis.yaml)은 이 디렉터리의 YAML을 읽는다. Application이 등록되면 수동으로 동기화한다.
 
-## 2. 설치
+```bash
+argocd app sync redis
+```
 
-GitOps — ArgoCD `redis` Application(`../argocd/apps/redis.yaml`, `path: kubernetes/platform/redis`, `include: "*.yaml"`)으로 관리한다. 자동 sync는 설정하지 않았다. 수동 적용은 이 디렉터리에서 실행한다:
+매니페스트를 직접 적용할 때는 `kubernetes/platform/redis` 디렉터리에서 실행한다.
 
 ```bash
 kubectl apply -f redis.yaml
 ```
 
-## 3. 검증
+Deployment는 `docker.io/redis:8.6.4-alpine` 이미지를 사용한다. 이미지 태그를 바꿀 때 ARM64 지원 여부를 확인한다.
+
+```bash
+docker manifest inspect docker.io/redis:8.6.4-alpine | grep arm64
+```
+
+## 검증
+
+Service와 Pod 상태를 확인한다. `PING`에는 `PONG`이 돌아오며 메모리 축출 정책은 `allkeys-lru`로 표시된다.
 
 ```bash
 kubectl get pods,svc -n data -l app.kubernetes.io/name=redis
-kubectl exec -n data deploy/redis -- redis-cli ping                          # PONG
-kubectl exec -n data deploy/redis -- redis-cli config get maxmemory-policy   # allkeys-lru
+kubectl exec -n data deploy/redis -- redis-cli ping
+kubectl exec -n data deploy/redis -- redis-cli config get maxmemory-policy
 ```
 
-ambient 캡처 (app↔redis ztunnel mTLS):
+ztunnel에 Redis 워크로드가 등록되면 다음 출력에서 `HBONE`을 확인할 수 있다.
 
 ```bash
-istioctl ztunnel-config workloads -n data | grep redis   # HBONE
+istioctl ztunnel-config workloads -n data | grep redis
 ```
 
-앱에서 접근 — 클러스터 DNS: `redis.data.svc.cluster.local:6379`.
+## 운영 설정
 
-## 4. 결정
-
-### raw 매니페스트 + 공식 이미지 (Helm/Operator 비채택)
-
-단일 캐시라 operator 불필요. Bitnami 차트는 무료 이미지 정리 이슈 + ArgoCD `platform` AppProject `sourceRepos` 추가 부담. 공식 `redis:*-alpine`(멀티아치) + Deployment/Service 로 재현성·라이선스 단순화. git 만 source 라 `sourceRepos` 변경 0. (OSI 라이선스 필요 시 Valkey 포크가 드롭인 대안.)
-
-### ephemeral (PV 0)
-
-현재 OpenBao는 NATS의 `oci-bv` PVC를 공유한다. Redis는 source of truth가 아니므로 PVC를 사용하지 않는다. 재시작 뒤 캐시가 비어도 cache-aside가 DB에서 백필한다. `save ""` + `appendonly no`로 RDB/AOF를 비활성화하고 `/data`는 `emptyDir`로 둔다.
-
-### cache-aside + allkeys-lru
-
-`maxmemory 256mb` + `maxmemory-policy allkeys-lru` — 메모리 차면 LRU 축출(캐시 동작). limit `384Mi` 로 redis 오버헤드 헤드룸. cpu limit 미설정(throttling 회피, monitoring 정신과 정합).
-
-### restricted-compliant securityContext
-
-NS 는 baseline 이지만 Pod 는 restricted 수준 — `runAsNonRoot`(999) + `drop: ALL` + `readOnlyRootFilesystem` + seccomp `RuntimeDefault`. `/data` emptyDir 는 `fsGroup: 999` 로 쓰기 허용.
-
-### data 네임스페이스 — app 과 분리
-
-백킹 데이터 서비스(Redis, NATS)를 `app`(restricted, 워크로드)과 분리. `data` 는 baseline + ambient enrolled — app↔redis hop 은 ztunnel L4 mTLS.
-
-## 5. 주의 사항
-
-### 인증 미설정
-
-현재 `requirepass` 없음. ClusterIP는 클러스터 내부 주소이며 ambient 등록만으로 호출자가 제한되지는 않는다. 클러스터 내 접근과 별도 외부 노출 경로를 점검해야 한다. 멀티테넌트/민감 캐시로 확장 시 `requirepass`(OpenBao 발급) + AuthorizationPolicy 로 호출자 제한을 검토한다.
-
-### 재시작 = 캐시 비움
-
-ephemeral 이라 pod 재시작/리스케줄 시 전체 비움. cache-aside 라 무손실(DB 백필)이지만 직후 miss 폭증으로 DB 일시 부하 — thundering herd 우려 시 앱에서 TTL 지터/싱글플라이트.
-
-### maxmemory vs container limit
-
-`maxmemory(256mb)` < container limit(`384Mi`) 유지. limit 까지 키우면 redis 가 maxmemory 인지 못 해 OOMKill 위험. 상향 시 동시 조정.
+- Redis는 복제본 1개로 실행한다. `/data`는 `emptyDir`를 사용하며 `save ""`와 `appendonly no`로 RDB·AOF 저장을 끈다. Redis 프로세스가 재시작하면 캐시가 비워진다.
+- Redis의 `maxmemory`는 `256mb`이고, 한도에 도달하면 `allkeys-lru` 정책으로 키를 제거한다. 컨테이너 메모리 한도는 `384Mi`다. 캐시 한도를 올릴 때는 Redis 자체 메모리 사용량을 고려해 컨테이너 한도도 함께 점검한다.
+- 프로세스는 UID/GID `999`로 실행한다. 루트 파일시스템은 읽기 전용이며 `fsGroup: 999`로 `/data`에 쓰기 권한을 부여한다. Linux capabilities를 모두 제거하고 seccomp `RuntimeDefault`를 사용한다.
+- Redis는 비밀번호 없이 내부 Service로 응답한다. Istio ambient의 전송 보호와 호출자 접근 제어는 별도 설정이다.

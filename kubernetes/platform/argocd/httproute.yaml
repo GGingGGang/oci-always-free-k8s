@@ -1,6 +1,5 @@
-# HTTPRoute parked — admin UI는 tailnet(ClusterIP) 전용. public 노출 안 함.
-# argocd-httproute Application이 본 파일을 sync하지만 전체 주석이라 렌더 0건(no-op).
-# public 노출 필요 시 아래 주석 해제 + push → ArgoCD 자동 적용 (Application 신설 불요).
+# 관리자 UI의 공개 HTTPRoute는 주석 처리되어 있다.
+# 공개하려면 아래 주석을 해제해 main에 반영한 뒤 argocd-httproute Application을 수동으로 동기화한다.
 
 # apiVersion: gateway.networking.k8s.io/v1
 # kind: HTTPRoute

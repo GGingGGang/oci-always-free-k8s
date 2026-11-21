@@ -1,91 +1,28 @@
-# infra
+# Kubernetes 기반 인프라
 
-OKE 클러스터의 기반 인프라 계층. 네임스페이스/PSA, Gateway API, Ambient mesh, DNS 자동화, 인증서, 리소스 메트릭과 사설 접근 경로.
+OKE에 네임스페이스와 Pod 보안 정책을 준비하고, Istio Ambient 메시와 공개 Gateway를 구성한다. cert-manager는 Gateway의 TLS 인증서를 발급하고 external-dns는 Route의 호스트 이름을 Cloudflare DNS에 등록한다.
 
-각 폴더는 컴포넌트 단위이며 설치 시 아래 의존 순서를 따른다.
+## 설치 순서
 
-## 1. 구성
+OKE 클러스터에 접속한 상태에서 시작한다. 세부 명령과 확인 방법은 각 설치 문서를 따른다.
 
-| 폴더 | 역할 | helm 릴리즈 | 외부 의존 |
-|------|------|------------|----------|
-| `namespaces/` | 워크로드·플랫폼 네임스페이스와 PSA/ambient/서명검증 라벨 | — | — |
-| `gateway-api/` | Gateway API v1.5.0 standard CRD | — | — |
-| `istio/` | Ambient mesh(`base`/`istiod`/`cni`/`ztunnel`) + Gateway/HTTPRoute | 4 | — |
-| `external-dns/` | HTTPRoute hostnames → Cloudflare DNS sync | 1 | Cloudflare zone + API token |
-| `cert-manager/` | LE DNS-01 + 와일드카드 Certificate | 1 | Cloudflare zone + API token |
-| `metrics-server/` | `metrics.k8s.io` 리소스 메트릭 (`kubectl top` / HPA) | 1 | — |
-| `rbac/` | RBAC 설계 문서 (권한 매트릭스 + 컨벤션). 실 YAML은 각 컴포넌트 폴더 동거 | — | — |
-| `tailscale/` | subnet router — VCN+Service CIDR을 tailnet에 광고 (관리 플레인 사설화) | — | Tailscale 계정 |
+1. [네임스페이스](namespaces/README.md)를 적용한다. 매니페스트에 Pod Security Admission(PSA), Ambient 메시 참여, 이미지 서명 검증에 사용할 라벨을 지정한다.
+2. [Gateway API CRD](gateway-api/README.md)의 v1.5.0 Standard 매니페스트를 적용한다.
+3. [Istio Ambient](istio/README.md)의 Helm 차트 네 개를 `istio-base`, `istiod`, `istio-cni`, `ztunnel` 순으로 설치한다.
+4. [cert-manager](cert-manager/README.md)를 설치하고 ClusterIssuer와 Certificate를 적용한다. Cloudflare DNS-01 검증이 끝나 `istio-system/public-wildcard` Certificate가 `Ready=True`가 되면 다음 단계로 진행한다.
+5. [공개 Gateway와 HTTP 리다이렉트](istio/README.md#설치)를 적용한다. Gateway는 OCI Network Load Balancer를 요청하고 HTTPS 리스너에 `istio-system/public-wildcard-tls` Secret을 사용한다.
+6. [external-dns](external-dns/README.md)를 설치하고 Gateway에 연결된 HTTPRoute 또는 GRPCRoute의 호스트 이름이 Cloudflare DNS에 등록되는지 확인한다.
 
-## 2. 설치 순서
+cert-manager와 external-dns는 각각의 네임스페이스에 만든 `cloudflare-api-token` Secret의 `api-token` 키를 참조한다. 토큰 준비와 Secret 생성은 각 설치 문서에서 안내한다.
 
-의존 그래프 기준. 각 단계의 상세는 해당 폴더 README 참조.
+## 별도 구성
 
-```
-1. namespaces            네임스페이스 + PSA
-2. gateway-api           Gateway API v1.5.0 standard CRD 수동 설치
-3. istio (코어)          base → istiod → istio-cni → ztunnel
-4. external-dns          Cloudflare Secret + helm
-5. cert-manager          helm + ClusterIssuer + Certificate (Ready=True 대기)
-6. istio (Gateway)       gateway.yaml + http-redirect.yaml — Certificate Secret 의존
-```
+| 문서 | 역할 |
+| --- | --- |
+| [Metrics Server](metrics-server/README.md) | `kube-system`에서 리소스 메트릭 API를 제공한다. `kubectl top`과 HPA에서 사용한다. |
+| [Tailscale 서브넷 라우터](tailscale/README.md) | `tailscale` 네임스페이스에 라우터를 수동으로 적용하고 tailnet에서 OKE에 사설로 접근한다. |
+| [RBAC](rbac/README.md) | 각 컴포넌트가 사용하는 ServiceAccount와 권한 범위를 확인한다. |
 
-3번 helm 4개는 명시한 순서로. Gateway API CRD는 `base`가 제공하지 않으므로 먼저 별도 설치한다. `istiod`는 컨트롤 플레인, `istio-cni`는 노드 데이터 플레인 redirect, `ztunnel`은 ambient L4 mTLS를 담당한다. Argo CD Application은 Istio `1.29.3`을 사용한다.
+## Argo CD로 관리
 
-5번과 6번 사이에 Certificate `Ready=True` 검증 필요. Secret 미존재 상태로 Gateway HTTPS listener를 apply하면 `ResolvedRefs: False` — Certificate 발급되면 자동 회복되지만 status 노이즈 발생.
-
-`namespaces/`는 수동 부트스트랩 후 Argo CD `namespaces` Application이 관리한다. `metrics-server/`는 위 의존 그래프와 독립이며 Argo CD `metrics-server` Application이 chart `3.13.1`을 `kube-system`에 배포한다.
-
-`tailscale/`도 독립 — 부트스트랩 등급(`kubectl apply`), ArgoCD GitOps 제외. 사설 접근 경로는 실제 연결 검증 후에만 퍼블릭 admin 표면 컷오버에 사용한다. OCI NSG와 Security List는 허용 규칙의 합집합이므로 양쪽을 확인한다. 상세는 `tailscale/README.md`.
-
-## 3. 외부 의존
-
-- **OCI** — OKE 클러스터, Network Load Balancer (Gateway API → istio가 자동 프로비전)
-- **Cloudflare** — 도메인 zone (DNS 관리 + ACME DNS-01 challenge)
-- **helm registries** — `jetstack`, `kubernetes-sigs/external-dns`, `kubernetes-sigs/metrics-server`, `istio-release`
-
-Cloudflare API Token은 컴포넌트별 분리 발급 권장 (cert-manager/external-dns 각각). 사고 시 폭발 반경 최소화.
-두 Secret은 각각의 네임스페이스에 별도 생성한다. Argo CD의 external-dns Application은 chart `1.16.1`과 `ggang.cloud` 도메인 필터를 지정한다.
-
-## 4. 컨벤션
-
-### Placeholder 패턴
-
-apex 도메인 + admin 이메일은 git 박힘 (`ggang.cloud` / `admin@ggang.cloud`). secret 성격 값만 `<your-*>` placeholder + Secret 생성 시 직접 주입.
-
-```bash
-kubectl create secret generic cloudflare-api-token \
-  -n cert-manager \
-  --from-literal=api-token='<your-cf-token>'
-```
-
-사용하는 placeholder:
-
-| 토큰 | 의미 |
-|------|------|
-| `<your-cf-token>` | Cloudflare API Token (Secret 생성 시) |
-| `<your-github-user>` / `<your-ghcr-write-token>` | GHCR push 자격 (Jenkins 빌드용 Secret 생성 시) |
-| `<your-tskey-auth-...>` | Tailscale auth key (`tailscale-auth` Secret 생성 시) |
-
-### 비밀값
-
-`*.env`, `*.local.*` 는 `.gitignore`로 git 추적 제외. 본인 값은 각 컴포넌트 폴더의 `.env` 또는 루트 `values.local.env`(예정)에 보관.
-
-### README 구조 (5섹션 표준)
-
-각 폴더 README는 동일 구조:
-
-1. 전제 조건
-2. 설치
-3. 검증
-4. 결정 — 채택 사유 / 비채택 대안
-5. 주의 사항 — 운영 시 함정, 회전·갱신·업그레이드 가이드
-
-### helm 버전 핀
-
-Argo CD Application은 chart 버전을 명시적으로 고정한다. 수동 설치 시에도 해당 Application과 같은 버전과 values를 사용한다.
-
-## 5. 다음 후보
-
-- `cert-manager` / `external-dns` ambient enrollment (현재 보류 — egress 위주라 가치 낮음, `namespaces/README.md` 참조)
-- 백업 / DR — Velero · OCI Block Volume Backup · Vault Raft Snapshot
+부트스트랩 후에는 [Argo CD 설치 및 동기화 안내](../platform/argocd/README.md)에 따라 네임스페이스, Istio, cert-manager, external-dns, Metrics Server Application을 동기화한다. Helm으로 수동 설치할 때는 [Application 매니페스트](../platform/argocd/apps/)에 지정한 차트 버전과 values를 사용한다. Gateway API CRD와 Tailscale은 각 설치 문서의 수동 적용 절차에 따라 관리한다.

@@ -1,16 +1,15 @@
 # Alloy
 
-앱 namespace(`app`, `web`, `auth`, `core`, `batch`, `notify`)의 컨테이너 stdout/stderr를 Kubernetes API로 읽어 Loki에 전송한다. `monitoring`에 Deployment 1개·컨테이너 1개로 실행하며 앱 사이드카나 DaemonSet은 추가하지 않는다. chart `1.13.1` / Alloy `v1.20.1`을 고정한다.
+Alloy는 `app`, `web`, `auth`, `core`, `batch`, `notify` 네임스페이스의 컨테이너 stdout/stderr를 Kubernetes API로 읽어 Loki에 보낸다. 앱의 OTLP 트레이스는 Tempo로 전달한다. `monitoring`에 Deployment 1개(복제본 1개)를 배포하며, Argo CD의 `alloy` Application에서 Helm 차트 `1.13.1`을 지정한다.
 
 ## 전제 조건
 
-- 대상 namespace 및 `monitoring`이 존재하고 Loki의 `loki.monitoring.svc.cluster.local:3100` 서비스가 Ready여야 한다.
-- Alloy에서 Kubernetes API와 Loki로 통신할 수 있어야 한다. 앱의 HTTP 서비스에 직접 접근할 필요는 없다.
-- Loki의 공유 PVC 여유 공간을 확인한다. 기존 72시간 보존은 용량 quota가 아니다.
+- 대상 네임스페이스와 `monitoring`을 준비한다.
+- Alloy에서 Kubernetes API, `loki.monitoring.svc.cluster.local:3100`, `tempo.monitoring.svc.cluster.local:4317`로 연결할 수 있어야 한다.
 
 ## 설치
 
-Git 변경을 반영한 뒤 `platform-project`의 chart 저장소 허용과 `platform-root`의 `alloy` Application 등록을 확인한다. Loki와 [Tempo](../tempo/README.md)가 Ready인 상태에서 `alloy`를 수동 동기화한다. 부모 앱의 wave는 자식 워크로드의 Ready를 보장하지 않는다.
+Git 변경을 반영한 뒤 `platform-project`의 차트 저장소 허용과 `platform-root`의 `alloy` Application 등록을 확인한다. [Loki](../loki/README.md)와 [Tempo](../tempo/README.md)의 StatefulSet이 준비되면 `alloy`를 수동 동기화한다.
 
 ```bash
 argocd app sync platform-project
@@ -22,7 +21,7 @@ argocd app sync alloy
 kubectl -n monitoring rollout status deployment/alloy --timeout=180s
 ```
 
-`rbac.namespaces`가 수집 대상의 단일 설정이다. Helm이 이 목록으로 namespace별 Role/RoleBinding과 Alloy discovery 설정을 함께 생성한다. namespace 제거 시 이전 Role/RoleBinding도 Argo CD에서 대상별 prune해야 권한이 회수된다.
+`rbac.namespaces`는 로그 검색 범위와 네임스페이스별 Role·RoleBinding을 함께 지정한다. 목록에서 네임스페이스를 제거할 때는 해당 Role과 RoleBinding의 삭제 대상을 확인한 뒤 Argo CD에서 선택해 prune한다.
 
 ## 검증
 
@@ -58,28 +57,25 @@ curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
   --data-urlencode 'since=15m' --data-urlencode 'limit=20'
 ```
 
-평상시와 앱 배포 중 Alloy/Loki의 메모리, OOM·재시작, 전송 오류(403/429/5xx), 노드 CPU 및 공유 PVC 증가량을 확인한다. 전체 PVC 여유율 25% 미만은 경고, 20% 미만이면 수집 축소·중지를 우선한다. 자원값은 실측 전 시작값이다.
+앱 배포 전후에 Alloy와 Loki의 메모리, OOM·재시작, 전송 오류(403/429/5xx), 노드 CPU와 공유 PVC 사용량을 비교한다.
 
-## 결정
+## 수집 설정
 
-- API 기반 수집: hostPath·root·privileged 없이 현재 namespace 보안 정책을 유지한다. node 로그·이벤트·앱 내부 파일은 수집하지 않는다.
-- namespace별 Pod `get/list/watch`, `pods/log`의 `get`만 허용한다. Secret·Node·클러스터 전체 조회 권한은 없다.
-- Alloy CPU 요청 100m, 메모리 요청 256Mi / 제한 512Mi. CPU 제한은 두지 않는다. 메모리 제한은 과부하 시 로그 전달을 보장하지 않는다.
-- namespace, pod, container, service_name, cluster 라벨로 검색한다. service_name은 `app.kubernetes.io/name`, 없으면 컨테이너 이름이다. 로그 본문에서 request ID·사용자 ID 등을 라벨로 만들지 않는다.
-- 로그 레벨 필터 없이 앱이 현재 출력하는 로그를 전송한다. 앱의 DEBUG 활성화나 메트릭 수집은 추가하지 않는다.
-- Recreate로 교체 중 중복 수집을 줄인다. config reloader는 끄고 차트의 ConfigMap checksum으로 설정 변경 시 Pod를 교체한다.
+- 각 네임스페이스의 Role은 Pod `get/list/watch`와 `pods/log`의 `get`을 허용한다.
+- CPU 요청은 `100m`, 메모리 요청과 제한은 각각 `256Mi`, `512Mi`다.
+- 로그에는 `namespace`, `pod`, `container`, `service_name`, `cluster` 라벨을 붙인다. `service_name`은 `app.kubernetes.io/name` 라벨을 사용하며, 값이 없으면 컨테이너 이름을 사용한다.
+- Deployment는 `Recreate` 전략을 사용한다. 설정을 변경하면 차트의 ConfigMap 체크섬에 따라 Pod를 교체한다.
 
-## 주의 사항
+## 트레이스 전달
 
-OTLP 트레이스는 4317(gRPC) / 4318(HTTP)에서 수신하여 memory limiter(384MiB, spike 96MiB) → batch(최대 512 spans) → Tempo로 보낸다. 큐는 128 batches, consumer 2개로 제한한다. 앱 계측·전송 설정과 합성 트레이스 검증은 [Tempo 안내](../tempo/README.md)를 따른다. 로그 namespace 목록은 OTLP 접근 제어가 아니다. 트레이스 큐는 메모리 기반이며 로그와 같은 프로세스 자원을 사용한다.
+OTLP 트레이스는 `4317`(gRPC), `4318`(HTTP)에서 받아 메모리 제한기(`384MiB`, 스파이크 `96MiB`)와 배치 처리기(최대 512 span)를 거쳐 Tempo에 보낸다. 메모리 큐 크기는 128이고 소비자는 2개다. `rbac.namespaces`의 적용 범위는 Kubernetes 로그 검색과 조회 권한이다. 앱 계측 예시와 합성 트레이스 검증 절차는 [Tempo 안내](../tempo/README.md)에 있다.
 
-- 단일 인스턴스이며 영속 버퍼를 추가하지 않았다. Alloy 재시작·교체, 장시간 Loki 장애, 노드 로그 회전/삭제 때 로그 유실 또는 재수집이 가능하다. 감사 로그의 무손실 보관 용도가 아니다.
-- API 수집은 파일 직접 읽기보다 kubelet CPU·네트워크 사용량이 증가한다. 대상과 로그량을 늘리기 전에 실측한다.
-- 기존 Loki는 인증 게이트웨이가 없는 내부 서비스다. 외부로 노출하지 않는다. RBAC는 Kubernetes 로그 읽기 범위를 제한하며 Loki 조회/쓰기 접근 제어를 대신하지 않는다.
-- 긴급 중지는 아래처럼 Alloy만 축소한다. 수동 동기화 시 replicas 1로 복구된다. 로그 저장소와 공유 PVC는 삭제하지 않는다.
+## 수집 중지
+
+Deployment를 0으로 축소하면 로그 수집과 트레이스 전달이 함께 중지된다. 재개할 때는 `alloy`를 수동 동기화한다.
 
 ```bash
 kubectl -n monitoring scale deployment/alloy --replicas=0
 ```
 
-근거: [공식 chart](https://github.com/grafana/alloy/tree/main/operations/helm/charts/alloy), [API 로그 수집](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.kubernetes/), [Kubernetes 로그 수집 예제](https://grafana.com/docs/alloy/latest/collect/logs-in-kubernetes/). 배포 버전과 문서 확인: 2026-10-14.
+관련 설정은 [Alloy values.yaml](values.yaml)과 [Argo CD Application](../../argocd/apps/alloy.yaml)에 있다.

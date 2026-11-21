@@ -1,113 +1,45 @@
-# NLB Smoke Test
+# NLB 스모크 테스트
 
-OCI Network LB가 OKE 클러스터에 정상 프로비저닝되는지 검증.
-Istio 설치 *전* 에 NLB annotation 자체의 동작을 격리해서 확인하는 목적.
+OKE에서 OCI Network Load Balancer가 생성되고 TCP 80으로 들어온 HTTP 요청이 nginx Pod의 8080 포트까지 도달하는지 확인한다. [nlb-smoketest.yaml](nlb-smoketest.yaml)은 `default` 네임스페이스에 Deployment와 `LoadBalancer` Service를 만든다. Service의 OCI 어노테이션은 로드 밸런서 유형을 `nlb`, shape를 `flexible`로 지정한다.
 
-확인 항목:
+## 배포
 
-- OCI Cloud Controller Manager (CCM) 가 `oci.oraclecloud.com/load-balancer-type=nlb` annotation 을 인식하는지
-- NLB가 public subnet에 정상 생성되는지
-- NSG / Security List 가 80 포트를 허용하는지
-- backend pod 까지 트래픽이 도달하는지
-
-모든 명령은 `kubernetes/test/networking` 디렉터리에서 실행합니다.
-
-## 1. 전제 조건
-
-- OKE 클러스터 도달 가능 (`kubectl get nodes` OK)
-- OCI Always Free 는 NLB 1개 무료 — 평소 누적된 NLB 가 없는지 OCI 콘솔에서 확인 후 실행 권장
-
-## 2. 설치 (테스트 자원 배포)
+`kubernetes/test/networking` 디렉터리에서 실행한다. 먼저 `kubectl get nodes`로 대상 클러스터에 접근할 수 있는지 확인한다.
 
 ```bash
 kubectl apply -f nlb-smoketest.yaml
 ```
 
+## 검증
+
+1. Pod가 `Running`이고 `READY`가 `1/1`인지 확인한다.
+
+   ```bash
+   kubectl -n default get pods -l app.kubernetes.io/name=nlb-smoketest
+   ```
+
+2. Service의 `EXTERNAL-IP`에 IP가 표시되면 `Ctrl+C`로 조회를 종료한다.
+
+   ```bash
+   kubectl -n default get svc nlb-smoketest -w
+   ```
+
+3. 할당된 IP로 요청해 HTTP `200 OK`와 nginx 기본 페이지가 반환되는지 확인한다.
+
+   ```bash
+   NLB_IP=$(kubectl -n default get svc nlb-smoketest -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+   curl -i "http://$NLB_IP/"
+   ```
+
+`EXTERNAL-IP`가 계속 `<pending>`이면 `kubectl -n default describe svc nlb-smoketest`의 이벤트를 확인한다. IP가 할당됐지만 응답을 받지 못하면 아래 명령으로 Service의 백엔드 주소와 Pod 로그를 확인한다.
+
 ```bash
-deployment.apps/nlb-smoketest created
-service/nlb-smoketest created
+kubectl -n default get endpointslices -l kubernetes.io/service-name=nlb-smoketest
+kubectl -n default logs -l app.kubernetes.io/name=nlb-smoketest
 ```
 
-## 3. 검증
-
-1. pod Running 확인.
-
-   `kubectl -n default get pod -l app.kubernetes.io/name=nlb-smoketest`
-
-   ```bash
-   NAME                             READY   STATUS    RESTARTS   AGE
-   nlb-smoketest-xxxxxxxxxx-yyyyy   1/1     Running   0          30s
-   ```
-
-2. NLB 프로비저닝 (1-2분 소요). `EXTERNAL-IP` 컬럼에 public IP 떠야 함.
-
-   `kubectl -n default get svc nlb-smoketest -w`
-
-   ```bash
-   NAME            TYPE           CLUSTER-IP      EXTERNAL-IP       PORT(S)        AGE
-   nlb-smoketest   LoadBalancer   10.96.123.45    <pending>         80:30000/TCP   10s
-   nlb-smoketest   LoadBalancer   10.96.123.45    140.xxx.xxx.xxx   80:30000/TCP   90s
-   ```
-
-3. HTTP 응답 확인 (200 OK + nginx welcome 페이지). 핵심은 status code 200, 응답 body 는 nginx 기본 페이지.
-
-   `NLB_IP=$(kubectl -n default get svc nlb-smoketest -o jsonpath='{.status.loadBalancer.ingress[0].ip}')`
-
-   `curl -v http://$NLB_IP/`
-
-   ```bash
-   < HTTP/1.1 200 OK
-   < Server: nginx/1.27.x
-   < Content-Type: text/html
-   ...
-   <html>
-   <head><title>Welcome to nginx!</title></head>
-   ...
-   ```
-
-4. OCI 콘솔에서 NLB 인스턴스 직접 확인 (선택). Networking → Load Balancers → Network Load Balancers.
-
-## 4. 결정
-
-### Istio Gateway annotation 과의 차이
-
-| annotation | smoketest | Istio gateway.yaml |
-|------------|:---------:|:------------------:|
-| `load-balancer-type: nlb` | ✅ | ✅ |
-| `oci-network-load-balancer-shape: flexible` | ✅ | ✅ |
-| `oci-network-load-balancer-is-preserve-source: true` | ❌ | ✅ |
-
-본 smoketest 는 `preserve-source` 없이 NLB 프로비저닝과 전달을 확인한다. 이 설정은 클라이언트 IP 보존에 관한 것이며 PROXY protocol 과는 별개다. 자세한 내용은 [OCI NLB 문서](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcreatingnetworkloadbalancers.htm) 참조.
-
-### backend 이미지
-
-`docker.io/nginxinc/nginx-unprivileged:1.27-alpine` (multi-arch amd64/arm64).
-
-두 가지 함정 회피 박혀 있음:
-- ARM64 호환: OCI Always Free 의 메인 컴퓨트는 Ampere A1 (ARM64). amd64-only 이미지는 `ImageInspectError` 발생. multi-arch manifest 확인은 `docker manifest inspect <image>` 로 사전 점검.
-- FQDN 명시: OKE 노드의 containerd 가 `short-name-mode=enforcing` 으로 잡혀 있어 `nginxinc/...` 같은 short name 은 거부 (`returns ambiguous list`). 모든 이미지에 registry prefix (`docker.io/`, `ghcr.io/`, `registry.k8s.io/`, etc.) 명시 필수.
-
-## 5. 주의 사항
-
-### 실패 시 점검
-
-| 증상 | 원인 후보 |
-|------|-----------|
-| `EXTERNAL-IP` 가 `<pending>` 으로 멈춤 | CCM 이 NLB 생성 못 함. `kubectl -n default describe svc nlb-smoketest` 의 Events 확인. 흔한 원인: subnet/CCM 권한 부족, NSG 미생성, IAM policy 부족 |
-| `EXTERNAL-IP` 떴는데 curl timeout | NSG/SecList 가 80 포트 ingress 막힘. NLB 및 worker에 적용된 Security List / NSG 규칙 확인 |
-| `Connection refused` | backend pod 가 unhealthy. `kubectl -n default logs -l app.kubernetes.io/name=nlb-smoketest` |
-| pod 가 `ImageInspectError` / `ErrImagePull` | 이미지가 amd64-only manifest. OCI A1 (ARM64) 노드에서 platform mismatch. multi-arch 이미지로 교체 필요. `kubectl get nodes -o jsonpath='{.items[*].status.nodeInfo.architecture}'` 로 노드 아키텍처 확인 |
-| `short name mode is enforcing ... returns ambiguous list` | OKE containerd 가 short image name 거부. registry prefix 명시 (`docker.io/<org>/<image>`, `ghcr.io/<org>/<image>` 등) |
-
-### 정리
-
-NLB 는 떠 있는 한 OCI 콘솔에 누적. 검증 끝나면 즉시 삭제.
+## 정리
 
 ```bash
 kubectl delete -f nlb-smoketest.yaml
-```
-
-```bash
-deployment.apps "nlb-smoketest" deleted
-service "nlb-smoketest" deleted
 ```

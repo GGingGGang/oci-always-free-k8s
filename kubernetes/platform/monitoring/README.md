@@ -1,18 +1,26 @@
-# Monitoring
+# 모니터링
 
-관측 구성은 서비스별 하위 폴더로 관리한다. 모두 `monitoring` 네임스페이스를 사용한다.
+메트릭 수집과 알림, 애플리케이션 로그, 분산 트레이스를 `monitoring` 네임스페이스에서 관리한다.
 
-| 폴더 | 구성 | Argo CD Application |
+| 구성 | 역할 | Argo CD Application |
 | --- | --- | --- |
-| [kps/](kps/README.md) | Prometheus, Alertmanager, 메트릭 수집, Discord 알림 설정 | `kps`, `monitoring-resources`, `monitoring-httproute` |
-| [loki/](loki/README.md) | 단일 인스턴스 로그 저장소, 기존 PVC의 `loki/` subPath | `loki` |
-| [tempo/](tempo/README.md) | 단일 인스턴스 트레이스 저장소, 기존 PVC의 `tempo/` subPath, 24h 보존 | `tempo` |
-| [alloy/](alloy/README.md) | 앱 namespace 6개의 stdout/stderr를 API로 수집하여 Loki로 전송 | `alloy` |
+| [Kube Prometheus Stack](kps/README.md) | Prometheus의 메트릭 수집과 Alertmanager의 Discord 알림 | `kps`, `monitoring-resources`, `monitoring-httproute` |
+| [Loki](loki/README.md) | 로그 저장과 LogQL 조회 API | `loki` |
+| [Tempo](tempo/README.md) | 트레이스 저장과 조회 API | `tempo` |
+| [Alloy](alloy/README.md) | Kubernetes API 로그 수집과 OTLP 트레이스 전달 | `alloy` |
 
-Alloy는 Loki·Tempo Ready 확인 후 수동 동기화한다. 로그는 `app`, `web`, `auth`, `core`, `batch`, `notify`만 수집하며 namespace별 읽기 권한을 사용한다. 앱의 OTLP 트레이스는 4317(gRPC) / 4318(HTTP) 포트에서 받아 Tempo로 전달한다. Tempo는 별도 저장 경로 준비 후 수동 동기화하며 [설치·검증 절차](tempo/README.md)를 따른다.
+Alloy는 `app`, `web`, `auth`, `core`, `batch`, `notify` 네임스페이스의 stdout/stderr를 읽어 Loki로 보낸다. 앱이 보내는 OTLP 트레이스는 `4317`(gRPC) 또는 `4318`(HTTP)에서 받아 Tempo로 전달한다.
 
-최초 설치 시 `kps`를 먼저 동기화해 CRD를 설치하고, `monitoring-resources`로 AlertmanagerConfig를 적용한 뒤 `kps`를 다시 동기화한다. Discord 수신처는 별도 Secret이 필요하다. `monitoring`의 PSA baseline은 node-exporter 차트의 기본 hostPath를 금지하므로 예외가 없으면 Pod 생성이 거부될 수 있다. 상세 절차는 [KPS 안내](kps/README.md)를 따른다.
+## 초기 동기화 순서
 
-Prometheus의 50Gi PVC를 Loki와 Tempo가 각각 `loki/`, `tempo/` subPath로 공유한다. Prometheus의 `15d`/`45GiB`, Loki의 `72h`, Tempo의 `24h` 보존 설정은 용량 격리가 아니다. 기존 PVC가 연결된 노드 한 곳에만 `storage.ggang.cloud/observability=true` 라벨을 지정하고 각 저장 경로를 준비한다. Loki는 KPS 준비 후, Tempo는 자체 저장 경로 준비 후 동기화한다. 공유 디스크가 차면 모든 소비자에 영향을 준다.
+`platform-root`는 [Application 정의](../argocd/apps/)를 자동 동기화한다. 위 표의 각 Application은 수동으로 동기화하며, 다음 단계로 넘어가기 전에 해당 워크로드의 준비 상태를 확인한다.
 
-`platform-root`는 [Application 정의](../argocd/apps/)를 자동 동기화하지만 `kps`, `monitoring-resources`, `monitoring-httproute`, `loki`, `tempo`, `alloy` 자체는 수동 동기화한다. 부모의 sync-wave는 자식 워크로드의 Ready를 보장하지 않으므로 각 단계의 준비 상태를 확인한다. 상세 절차와 검증은 각 폴더의 README를 따른다.
+1. [KPS 설치 절차](kps/README.md)에 따라 `kps`를 동기화해 CRD를 준비한다. Discord 웹훅 Secret을 준비하고 `monitoring-resources`를 동기화해 AlertmanagerConfig를 적용한 뒤 `kps`를 다시 동기화한다. 웹훅 Secret의 생성 절차는 KPS 문서를 참고한다.
+2. [Loki](loki/README.md)와 [Tempo](tempo/README.md)의 저장 경로 준비 Job을 각각 실행한 뒤 두 Application을 동기화한다.
+3. Loki와 Tempo의 StatefulSet이 준비되면 [Alloy](alloy/README.md)를 동기화하고 로그 조회와 트레이스 전송을 점검한다.
+
+## 공유 저장소
+
+Prometheus의 `oci-bv` 50Gi RWO PVC를 세 워크로드가 공유한다. Prometheus는 `prometheus-db/`, Loki는 `loki/`, Tempo는 `tempo/`를 사용한다. 볼륨이 연결된 노드 한 곳에 `storage.ggang.cloud/observability=true` 라벨을 지정해 세 워크로드를 함께 배치한다.
+
+Prometheus는 `15d`와 `45GiB`, Loki는 `72h`, Tempo는 `24h`를 보존 설정으로 사용한다. 세 워크로드는 파일시스템 여유 공간을 함께 사용하므로 PVC 전체 사용량을 확인한다.

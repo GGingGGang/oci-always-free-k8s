@@ -1,17 +1,15 @@
 # Tempo
 
-단일 인스턴스 트레이스 저장소. community chart `3.2.1` / Tempo `3.1.1`을 고정하며 기존 Prometheus PVC의 `tempo/` subPath를 사용한다. Argo CD `tempo` Application은 자동 Sync·Prune·Self Heal 없이 수동으로 동기화한다.
+Tempo는 Alloy가 전송한 트레이스를 저장하고 조회 API를 제공한다. Helm 차트는 `3.2.1`, Tempo 이미지는 `3.1.1`이다. `monitoring`에서 단일 인스턴스로 실행하며 기존 Prometheus PVC의 `tempo/`를 마운트한다.
 
 ## 전제 조건
 
-- Loki와 동일하게 관측 PVC가 Bound이고 `prometheus-db/`가 존재해야 한다. PVC 최상위 GID 2000, mode 2770~2777 및 `storage.ggang.cloud/observability=true` 노드 한 개를 먼저 확인한다.
-- Prometheus·Loki·Tempo는 RWO PVC를 공유하므로 같은 노드에 배치한다. 기존 데이터 백업과 디스크 여유를 확인한다.
-- Tempo는 앱을 자동 계측하지 않는다. 앱에 OpenTelemetry SDK/자동 계측을 적용하고 OTLP 전송을 설정해야 한다.
-- Grafana는 현재 비활성화돼 있다. API로 검증하거나 별도 Grafana에서 Tempo 데이터 소스를 연결한다.
+- [공유 PVC 및 노드 배치 조건](../README.md)을 확인한다. 준비 Job은 `prometheus-db/` 경로와 PVC 최상위 GID 2000, 권한 `2770`~`2777`을 검사한다.
+- 앱에서 트레이스를 보내려면 OpenTelemetry SDK 또는 자동 계측을 초기화하고 Alloy의 OTLP 주소를 지정한다.
 
 ## 설치
 
-저장소 루트에서 실행한다. 준비 Job은 PVC 최상위 `tempo/`만 UID 10001 / GID 2000 / mode 2770으로 만들며 기존 Prometheus·Loki 경로는 변경하지 않는다. 기존 경로의 권한이 예상과 다르면 중단한다. root 초기화 컨테이너는 namespace의 PSA baseline에서 허용되며 restricted 경고가 발생할 수 있다.
+저장소 루트에서 실행한다. 준비 Job은 PVC 최상위에 `tempo/`를 만들고 UID 10001, GID 2000, 권한 `2770`을 설정한다. 기존 경로가 있으면 쓰기 전에 소유권과 권한을 검사한다.
 
 ```bash
 kubectl -n monitoring get pvc
@@ -22,19 +20,16 @@ kubectl -n monitoring logs job/tempo-storage-check -c prepare
 kubectl -n monitoring logs job/tempo-storage-check -c check
 ```
 
-Git의 추적 브랜치에 변경을 반영한 뒤 `platform-root`의 자동 동기화가 Tempo Application을 등록했는지 확인한다. 부모 앱의 sync-wave는 자식 워크로드의 Ready를 보장하지 않는다. Tempo가 Ready인 것을 확인한 후 Alloy를 동기화한다. 이 작업에 KPS 전체 동기화나 prune은 필요 없다.
+Git 변경을 반영하고 `platform-root`에 `tempo` Application이 등록됐는지 확인한다. `tempo`를 수동 동기화한다. Tempo와 Loki가 준비되면 [Alloy 설치 절차](../alloy/README.md)를 따른다.
 
 ```bash
 argocd app get tempo
 argocd app diff tempo
 argocd app sync tempo
 kubectl -n monitoring rollout status statefulset/tempo --timeout=300s
-argocd app diff alloy
-argocd app sync alloy
-kubectl -n monitoring rollout status deployment/alloy --timeout=180s
 ```
 
-앱의 OTLP/HTTP 설정 예시다. SDK별 지원 여부를 확인하고 앱 배포 저장소에서 설정한다. 전체 요청의 10%를 시작값으로 사용하며 서비스 간 trace context를 전달해야 하나의 분산 트레이스로 연결된다.
+다음은 앱 배포 설정에 둘 OTLP/HTTP 환경 변수 예시다. 샘플링 예시의 비율은 10%이며, 서비스 간에 trace context를 전달하면 같은 분산 트레이스로 연결된다.
 
 ```bash
 OTEL_SERVICE_NAME='<service-name>'
@@ -45,7 +40,7 @@ OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=0.1
 ```
 
-OTLP/gRPC는 `alloy.monitoring.svc.cluster.local:4317`을 사용한다. 로그 수집 namespace 목록은 OTLP 송신자를 제한하지 않는다.
+OTLP/gRPC를 사용하면 `alloy.monitoring.svc.cluster.local:4317`로 연결한다.
 
 ## 검증
 
@@ -109,7 +104,7 @@ for attempt in range(30):
 PY
 ```
 
-입력 직후 재시작하면 아직 메모리에 있는 트레이스가 유실될 수 있다. 저장소로 flush된 것을 확인한 뒤 Tempo만 재시작하고, port-forward를 다시 연결해 출력된 trace ID를 재조회한다.
+저장소에 기록된 트레이스의 재조회도 확인할 수 있다. 트레이스가 저장소에 기록된 뒤 Tempo를 재시작하고 port-forward를 다시 연결한다.
 
 ```bash
 kubectl -n monitoring rollout restart statefulset/tempo
@@ -118,20 +113,12 @@ kubectl -n monitoring rollout status statefulset/tempo --timeout=300s
 curl -fsS 'http://127.0.0.1:3200/api/traces/<trace-id>'
 ```
 
-Grafana를 사용할 경우 클러스터 내 데이터 소스 URL은 `http://tempo.monitoring.svc.cluster.local:3200`이다. 외부 Grafana는 이 주소를 바로 해석할 수 없으므로 별도 사설 접근 경로가 필요하다. 서비스 그래프·span metrics는 이번 구성에 포함하지 않는다.
+Grafana를 별도로 연결하는 경우 클러스터 내 Tempo 데이터 소스 URL은 `http://tempo.monitoring.svc.cluster.local:3200`이다.
 
-## 결정
+## 저장 및 조회 설정
 
-- Tempo 3의 monolithic 모드로 Kafka 없이 실행한다. `/var/tempo` 전체를 영속 경로로 마운트하여 trace block·WAL과 기본 런타임 저장 경로를 함께 보존한다.
-- 24시간 보존, 1 replica, 요청 250m/512Mi, 메모리 제한 2Gi, Go 메모리 목표 1536MiB로 시작한다. 실제 부하의 적정 용량을 보장하는 값은 아니다. 검색 병렬성을 제한하고 metrics-generator를 비활성화한다.
-- Alloy의 기존 로그 파이프라인을 유지하면서 OTLP → memory limiter → batch → Tempo 경로를 추가한다. 별도 Collector·사이드카는 생성하지 않는다.
-- 새 PVC·외부 LoadBalancer·Ingress를 생성하지 않는다. 차트의 기본 Jaeger 수신기도 유지하지만 앱 연결은 OTLP를 사용한다. 이는 Tempo 내부의 프로토콜 호환 기능이며 Jaeger 서버·UI는 배포하지 않는다.
+- Tempo는 로컬 백엔드를 사용한다. 트레이스 블록은 `/var/tempo/traces`, WAL은 `/var/tempo/wal`에 저장하며, 두 경로는 PVC의 `tempo/`에 속한다.
+- 트레이스 보존 기간은 `24h`다. CPU 요청은 `250m`, 메모리 요청은 `512Mi`, 메모리 제한은 `2Gi`, Go 메모리 목표는 `1536MiB`다.
+- 동시 쿼리는 2개, 검색 작업은 4개로 제한한다. `metricsGenerator`와 `tempoQuery`는 비활성화한다.
 
-## 주의 사항
-
-- 24시간 보존은 디스크 quota가 아니다. Prometheus·Loki와 디스크를 공유하므로 여유율 25% 미만 경고, 20% 미만에서는 앱 trace sampling 축소·전송 중지를 우선한다. Tempo 종료만으로 Alloy의 재시도 큐가 비워지지는 않는다.
-- 단일 인스턴스·로컬 저장소는 고가용성 구성이 아니다. 노드 이동은 기존 볼륨 분리 및 모든 소비자의 동일 노드 배치가 필요하다. 공유 PVC와 기존 데이터 경로를 삭제하지 않는다.
-- Alloy 큐는 메모리 기반이다. 재시작·과부하·장기 Tempo 장애 시 트레이스가 유실될 수 있다. 로그와 트레이스가 같은 Alloy 프로세스의 자원을 사용한다.
-- ClusterIP는 인증이 아니다. 현재 OTLP·Tempo API에는 인증 계층이 없으며 외부 공개하지 않는다. 네트워크 정책 집행 여부가 확인되지 않은 환경에서 namespace 목록만으로 접근이 제한된다고 가정하지 않는다.
-
-근거: [community chart](https://github.com/grafana-community/helm-charts/tree/main/charts/tempo), [Tempo 단일 프로세스 구성](https://grafana.com/docs/tempo/latest/set-up-for-tracing/setup-tempo/deploy/locally/linux/), [Alloy memory limiter](https://grafana.com/docs/alloy/latest/reference/components/otelcol/otelcol.processor.memory_limiter/). 차트와 공식 문서 확인: 2026-10-28.
+관련 설정은 [Helm 값](values.yaml), [저장소 준비 Job](prepare-storage.yaml), [Argo CD Application](../../argocd/apps/tempo.yaml)에 있다.
