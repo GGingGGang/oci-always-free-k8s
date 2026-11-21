@@ -17,6 +17,8 @@ cert-manager와 external-dns는 각각의 네임스페이스에 만든 `cloudfla
 
 ## 별도 구성
 
+[External Secrets Operator](external-secrets/README.md)는 OpenBao의 메일 자격 증명을 `auth` 네임스페이스에 동기화한다.
+
 | 문서 | 역할 |
 | --- | --- |
 | [Metrics Server](metrics-server/README.md) | `kube-system`에서 리소스 메트릭 API를 제공한다. `kubectl top`과 HPA에서 사용한다. |

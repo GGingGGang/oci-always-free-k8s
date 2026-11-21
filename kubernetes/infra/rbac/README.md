@@ -13,7 +13,8 @@ ServiceAccount와 권한 매니페스트는 해당 컴포넌트의 디렉터리�
 | Tailscale `tailscale/tailscale` | `tailscale`의 `tailscale-state` Role. 네임스페이스 내 Secret에 `create`, `tailscale-state` Secret에 `get`, `update`, `patch`. | [Tailscale RBAC](../tailscale/rbac.yaml) |
 | Alloy `monitoring/alloy` | `app`, `web`, `auth`, `core`, `batch`, `notify`에서 Pod에 `get`, `list`, `watch`, `pods/log`에 `get`. | [Alloy Helm 값](../../platform/monitoring/alloy/values.yaml) |
 | Loki | Helm에서 RBAC 범위를 네임스페이스로 설정하며 Pod와 ServiceAccount에서 토큰 자동 마운트를 끈다. | [Loki Helm 값](../../platform/monitoring/loki/values.yaml) |
-| OpenBao | Kubernetes 서비스 등록을 사용하며 `authDelegator`는 비활성화한다. | [OpenBao Helm 값](../../platform/openbao/values.yaml) |
+| OpenBao `data/openbao` | Kubernetes 인증을 위해 `tokenreviews`에 `create` 권한을 부여한다. | [ESO Helm 값](../external-secrets/values.yaml) |
+| ESO `external-secrets/external-secrets` | `auth`에서 Secret과 동기화 리소스를 관리하고 앱의 RoleBinding으로 `auth-mail-reader` 토큰을 요청한다. | [ESO 구성](../external-secrets/README.md) |
 
 ## 권한 확인
 

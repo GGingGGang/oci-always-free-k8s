@@ -85,7 +85,7 @@ argocd app diff cert-manager --core
 argocd app sync cert-manager --core
 ```
 
-수동 동기화 대상 26개 중 25개는 Sync를 실행할 때 `ServerSideApply=true`로 리소스를 적용한다. [`kyverno-policies` Application](apps/kyverno-policies.yaml)은 `syncPolicy`를 생략해 기본 적용 방식을 사용한다.
+수동 동기화 대상 27개 중 26개는 Sync를 실행할 때 `ServerSideApply=true`로 리소스를 적용한다. [`kyverno-policies` Application](apps/kyverno-policies.yaml)은 `syncPolicy`를 생략해 기본 적용 방식을 사용한다.
 
 `argocd` 자체를 동기화할 때는 `argocd-secret`의 diff와 필드 소유권을 확인하고, 동기화 후 관리자 로그인을 검증한다.
 
@@ -97,7 +97,7 @@ argocd app sync cert-manager --core
 | --- | --- |
 | 0 | `platform-project`, `namespaces` |
 | 1 | `cert-manager`, `istio-base` |
-| 2 | `external-dns`, `metrics-server`, `istiod`, `istio-cni`, `ztunnel` |
+| 2 | `external-dns`, `external-secrets`, `metrics-server`, `istiod`, `istio-cni`, `ztunnel` |
 | 3 | `cert-manager-resources`, `external-dns-records`, `kps`, `jenkins-rbac` |
 | 4 | `istio-gateway`, `jenkins`, `argocd`, `monitoring-resources`, `loki`, `tempo` |
 | 5 | `jenkins-httproute`, `argocd-httproute`, `monitoring-httproute`, `app-layer-root`, `alloy` |

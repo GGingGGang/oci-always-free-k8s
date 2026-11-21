@@ -81,3 +81,20 @@ bao operator raft snapshot save openbao.snap
 ```
 
 스냅샷을 공유 PVC 밖에 보관하고 복구를 검증한다.
+
+## 메일 시크릿 접근
+
+KV v2 마운트 `secret`의 `auth/mail`에 `SMTP_URL`과 `AUTH_MAIL_ENCRYPTION_KEY`를 보관한다. 암호화 키는 32바이트를 Base64로 인코딩한 값이며 대기 메일 복호화에 사용한다. SMTP 자격 증명을 교체할 때는 `bao kv patch`로 해당 필드만 갱신한다.
+
+인증된 관리 CLI에서 새 설치의 Kubernetes 인증을 구성한다. 서버는 Pod에 마운트된 ServiceAccount 토큰과 CA로 TokenReview를 수행한다.
+
+```bash
+bao auth enable kubernetes
+bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443
+bao policy write auth-mail auth-mail.hcl
+bao write auth/kubernetes/role/auth-mail \
+  bound_service_account_names=auth-mail-reader bound_service_account_namespaces=auth \
+  audience=openbao token_policies=auth-mail token_ttl=10m token_max_ttl=15m
+```
+
+[읽기 정책](auth-mail.hcl)은 KV v2의 `secret/data/auth/mail`에만 적용된다. [ESO](../../infra/external-secrets/README.md)가 Kubernetes 인증으로 발급받은 토큰을 사용한다.

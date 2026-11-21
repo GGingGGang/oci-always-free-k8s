@@ -33,6 +33,8 @@ Jenkins 컨트롤러는 `cicd`에 두고 Kaniko 빌드 Pod는 `build`에 배치�
 
 ## 서비스 네임스페이스 추가
 
+`external-secrets`는 PSA `restricted`와 Istio ambient를 적용해 ESO가 메시 안에서 OpenBao에 접속하도록 한다.
+
 기존 서비스 네임스페이스와 같은 정책을 적용할 경우 PSA `enforce`와 `warn`을 `restricted`로 설정하고 `istio.io/dataplane-mode: ambient`를 지정한다.
 
 이미지 서명 검증 대상이면 `verify-images: "true"`를 추가한다. Kyverno의 `verify-svc-image-signature` 정책은 이 라벨이 있는 네임스페이스에서 `ghcr.io/ggingggang/svc-*` 이미지의 서명을 검사한다. 라벨을 적용하기 전에 배포할 이미지의 서명을 확인한다. [Kyverno 정책 매니페스트](../../platform/kyverno/policies/verify-image-signature.yaml)
