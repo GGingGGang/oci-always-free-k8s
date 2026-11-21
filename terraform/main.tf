@@ -71,3 +71,11 @@ module "object_storage" {
   region           = var.region
   bucket_names     = var.object_storage_buckets
 }
+
+module "email_delivery" {
+  source           = "./modules/email-delivery"
+  count            = var.email_sender_address == null ? 0 : 1
+  tenancy_ocid     = var.tenancy_ocid
+  compartment_ocid = var.compartment_ocid
+  sender_address   = var.email_sender_address
+}

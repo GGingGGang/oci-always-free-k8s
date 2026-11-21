@@ -31,6 +31,7 @@ cp terraform.tfvars.example terraform.tfvars
 | `allowed_cidr` | OKE API 접근을 허용할 CIDR. 단일 IPv4 주소는 `/32`로 지정한다. |
 | `kubernetes_version` | OKE 클러스터와 노드 풀의 Kubernetes 버전. 기본값은 `v1.34.2`다. |
 | `object_storage_buckets` | 생성할 애플리케이션 버킷 목록. 기본값은 `["bao-snapshots"]`다. |
+| `email_sender_address` | 회원가입 메일 등에 사용할 발신 주소. 기본값은 `null`이며 주소를 지정하면 해당 리전에 Email Delivery 리소스를 생성한다. |
 
 `terraform.tfvars`, `*.local.*`, `*.pem`, `*.ppk`, `*.pub`는 Git 추적 제외 패턴에 포함된다. `db_admin_password`는 Terraform 출력에서 마스킹되며 state에 기록된다.
 
@@ -91,6 +92,7 @@ kubectl get svc -A
 | `kms` | `DEFAULT` Vault와 OpenBao 자동 언실용 소프트웨어 보호 AES-256 키 |
 | `iam` | OKE API용 NSG, tenancy의 `dg-oke-workers` Dynamic Group, KMS 키 사용 정책 |
 | `object-storage` | 입력 목록의 애플리케이션 버킷. 버킷은 Standard 티어에 비공개로 생성하며 버저닝을 비활성화한다. |
+| [`email-delivery`](modules/email-delivery/README.md) | 발신 도메인, DKIM 키, 승인 발신 주소. Cloudflare DNS 등록과 SMTP 연결은 모듈 안내를 따른다. |
 
 `oke`는 `networking`의 서브넷과 `iam`의 NSG를 사용한다. `database`는 `networking`의 DB 서브넷을 사용한다. `iam`은 VCN과 `kms`의 언실 키 OCID를 참조한다. Dynamic Group은 대상 compartment의 인스턴스를 매칭하며, 정책은 인스턴스 신원에 해당 언실 키 하나를 대상으로 `use keys` 권한을 부여한다.
 
@@ -119,6 +121,7 @@ kubectl get svc -A
 | `heatwave_ip`, `heatwave_port` | HeatWave MySQL의 비공개 접속 주소와 포트 |
 | `kms_unseal_key_id`, `kms_crypto_endpoint`, `kms_management_endpoint` | OpenBao 자동 언실용 KMS 키 OCID와 엔드포인트 |
 | `object_storage_namespace`, `object_storage_s3_endpoint`, `object_storage_buckets` | Object Storage namespace, S3 호환 엔드포인트, 생성한 애플리케이션 버킷 목록 |
+| `email_delivery` | Email Delivery 사용 시 승인 발신 주소, 리전 SMTP 엔드포인트, DKIM CNAME의 이름과 대상 |
 
 S3 호환 엔드포인트 형식은 `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`이다.
 

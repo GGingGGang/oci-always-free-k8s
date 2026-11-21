@@ -46,3 +46,14 @@ variable "object_storage_buckets" {
   description = "Object Storage 버킷 목록 (OpenBao raft snapshot, Loki chunks 등)"
   default     = ["bao-snapshots"]
 }
+
+variable "email_sender_address" {
+  type        = string
+  description = "OCI Email Delivery 승인 발신 주소. 해당 주소의 도메인과 DKIM을 함께 구성한다."
+  default     = null
+
+  validation {
+    condition     = var.email_sender_address == null || can(regex("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", var.email_sender_address))
+    error_message = "email_sender_address에는 도메인을 포함한 발신 주소를 입력하세요."
+  }
+}

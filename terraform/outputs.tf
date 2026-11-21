@@ -72,3 +72,8 @@ output "object_storage_buckets" {
   value = module.object_storage.bucket_names
 }
 
+output "email_delivery" {
+  description = "승인 발신 주소, 리전 SMTP 엔드포인트, Cloudflare에 등록할 DKIM CNAME"
+  value       = one(module.email_delivery[*].configuration)
+}
+

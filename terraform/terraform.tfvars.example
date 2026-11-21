@@ -26,3 +26,6 @@ db_admin_password = "MyStr0ng#Pass!"
 # Network access
 # ──────────────────────────────────────────
 allowed_cidr = "1.2.3.4/32"
+
+# OCI Email Delivery를 사용할 때 소유한 도메인의 발신 주소를 지정한다.
+# email_sender_address = "no-reply@example.com"
