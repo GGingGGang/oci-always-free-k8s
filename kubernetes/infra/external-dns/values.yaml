@@ -11,9 +11,11 @@ env:
 sources:
   - gateway-httproute
   - gateway-grpcroute
+  - crd
 
 extraArgs:
   - --exclude-target-net=10.0.0.0/8
+  - --txt-new-format-only
 
 policy: sync
 

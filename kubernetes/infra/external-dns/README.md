@@ -1,11 +1,11 @@
 # external-dns
 
-external-dns는 Gateway API의 HTTPRoute와 GRPCRoute에서 호스트 이름을 읽어 Cloudflare DNS 레코드를 관리한다.
+external-dns는 Gateway의 HTTPRoute·GRPCRoute에서 서비스 주소를 읽고, [records/](records/)의 DNSEndpoint에서 메일 서명용 CNAME을 읽어 Cloudflare에 반영한다.
 
 ## 설정
 
-- [values.yaml](values.yaml)의 소스는 `gateway-httproute`와 `gateway-grpcroute`다. `--exclude-target-net=10.0.0.0/8`은 해당 CIDR을 DNS 대상에서 제외한다.
-- `policy: sync`는 소스에서 빠진 레코드를 정리한다. TXT 레지스트리는 `txtOwnerId: oci-oke`로 레코드 소유권을 기록한다.
+- [values.yaml](values.yaml)의 소스는 `gateway-httproute`, `gateway-grpcroute`, `crd`다. `--exclude-target-net=10.0.0.0/8`은 해당 CIDR을 DNS 대상에서 제외한다.
+- `policy: sync`는 소스에서 빠진 소유 레코드를 정리한다. TXT 소유자 ID는 `oci-oke`다. `--txt-new-format-only`를 사용해 DKIM CNAME의 소유권 TXT는 `cname-<selector>._domainkey.ggang.cloud`에 쓴다. 컨트롤러는 기존 Gateway 레코드의 이전 형식 TXT도 읽는다.
 - [Argo CD Application](../../platform/argocd/apps/external-dns.yaml)은 chart `1.16.1`과 도메인 필터 `domainFilters[0]=ggang.cloud`를 지정한다.
 
 ## 설치
@@ -24,6 +24,26 @@ helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo update
 helm install external-dns external-dns/external-dns -n external-dns \
   --version 1.16.1 -f values.yaml --set "domainFilters[0]=ggang.cloud" --wait
+```
+
+## Email Delivery DKIM
+
+[DKIM 레코드](records/email-delivery-dkim.yaml)의 `dnsName`과 `targets`는 [Email Delivery 모듈](../../../terraform/modules/email-delivery/README.md)의 출력에서 가져온다. 발신 도메인이나 키를 바꿀 때는 새 CNAME을 Git에 반영한다. Cloudflare 프록시는 DNS only로 설정한다.
+
+`main`에 반영하고 `platform-root`가 [external-dns-records Application](../../platform/argocd/apps/external-dns-records.yaml)을 등록하면, Argo CD에서 아래 순서로 수동 동기화한다. 첫 번째 동기화로 차트에 포함된 DNSEndpoint CRD와 컨트롤러 권한을 적용한다. CLI core 모드는 현재 컨텍스트의 네임스페이스가 `cicd`인 경우를 기준으로 한다.
+
+```bash
+argocd app sync external-dns --core
+kubectl wait --for=condition=Established crd/dnsendpoints.externaldns.k8s.io --timeout=120s
+kubectl -n external-dns rollout status deployment/external-dns --timeout=180s
+argocd app sync external-dns-records --core
+```
+
+아래 조회 결과를 매니페스트의 `targets[0]`과 비교한 뒤 OCI Email Domain의 DKIM 상태가 `Active`인지 확인한다.
+
+```bash
+name=$(kubectl -n external-dns get dnsendpoint email-delivery-dkim -o jsonpath='{.spec.endpoints[0].dnsName}')
+dig @1.1.1.1 +short CNAME "$name"
 ```
 
 ## DNS 등록 확인

@@ -11,7 +11,7 @@ OKE 클러스터에 접속한 상태에서 시작한다. 세부 명령과 확인
 3. [Istio Ambient](istio/README.md)의 Helm 차트 네 개를 `istio-base`, `istiod`, `istio-cni`, `ztunnel` 순으로 설치한다.
 4. [cert-manager](cert-manager/README.md)를 설치하고 ClusterIssuer와 Certificate를 적용한다. Cloudflare DNS-01 검증이 끝나 `istio-system/public-wildcard` Certificate가 `Ready=True`가 되면 다음 단계로 진행한다.
 5. [공개 Gateway와 HTTP 리다이렉트](istio/README.md#설치)를 적용한다. Gateway는 OCI Network Load Balancer를 요청하고 HTTPS 리스너에 `istio-system/public-wildcard-tls` Secret을 사용한다.
-6. [external-dns](external-dns/README.md)를 설치하고 Gateway에 연결된 HTTPRoute 또는 GRPCRoute의 호스트 이름이 Cloudflare DNS에 등록되는지 확인한다.
+6. [external-dns](external-dns/README.md)를 설치하고 Gateway에 연결된 HTTPRoute 또는 GRPCRoute의 호스트 이름이 Cloudflare DNS에 등록되는지 확인한다. 메일 발신 도메인은 [DKIM 레코드 동기화 절차](external-dns/README.md#email-delivery-dkim)를 따른다.
 
 cert-manager와 external-dns는 각각의 네임스페이스에 만든 `cloudflare-api-token` Secret의 `api-token` 키를 참조한다. 토큰 준비와 Secret 생성은 각 설치 문서에서 안내한다.
 

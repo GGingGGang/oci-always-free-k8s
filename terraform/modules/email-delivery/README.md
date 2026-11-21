@@ -9,7 +9,7 @@ email_sender_address = "no-reply@example.com"
 ## 적용과 DNS 등록
 
 1. `terraform/`에서 기존 백엔드 설정으로 `terraform init -backend-config=backend.local.hcl`을 실행한다. `terraform plan`에서 발신 도메인, DKIM, 승인 발신 주소를 확인한 뒤 변경을 적용한다.
-2. `terraform output -json email_delivery`에서 `dkim_cname.name`과 `dkim_cname.target`을 확인한다. Cloudflare DNS에 이 이름과 대상을 CNAME으로 등록하고 프록시는 **DNS only**로 설정한다.
+2. `terraform output -json email_delivery`의 `dkim_cname.name`과 `dkim_cname.target`을 [DKIM 레코드](../../../kubernetes/infra/external-dns/records/email-delivery-dkim.yaml)의 `dnsName`과 `targets[0]`에 반영한다. DNS 이름은 소문자로 쓰고 끝의 점은 뺀다. [ExternalDNS 동기화 순서](../../../kubernetes/infra/external-dns/README.md#email-delivery-dkim)에 따라 적용하면 ExternalDNS가 Cloudflare에 DNS only CNAME을 등록한다.
 3. OCI 콘솔의 해당 리전에서 Email Domain의 DKIM 서명 상태가 활성인지 확인한다. [OCI DKIM 설정 안내](https://docs.oracle.com/en-us/iaas/Content/Email/Tasks/managing_dkim-setup_email_domain_with_dkim.htm)
 
 ## svc-auth 연결

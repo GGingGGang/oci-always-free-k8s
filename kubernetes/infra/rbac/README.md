@@ -6,6 +6,7 @@ ServiceAccount와 권한 매니페스트는 해당 컴포넌트의 디렉터리�
 
 | 컴포넌트와 ServiceAccount | 범위와 권한 | 설정 |
 | --- | --- | --- |
+| ExternalDNS `external-dns/external-dns` | `crd` 소스를 활성화하면 차트의 ClusterRole이 `dnsendpoints`에 `get`, `list`, `watch`, `dnsendpoints/status`에 `*`를 부여한다. | [ExternalDNS Helm 값](../external-dns/values.yaml) |
 | Jenkins `cicd/jenkins` | `cicd`의 `jenkins-agent` Role. `pods`, `pods/exec`, `pods/log`에 `create`, `delete`, `get`, `list`, `patch`, `update`, `watch`. ConfigMap과 Secret에 `get`, `list`, `watch`. Event에 `watch`. | [Jenkins RBAC](../../platform/jenkins/rbac.yaml) |
 | Jenkins `cicd/jenkins` | `build`의 `jenkins-builder` Role. `pods`, `pods/exec`, `pods/log`에 `create`, `delete`, `get`, `list`, `patch`, `update`, `watch`. Event에 `watch`. | [Jenkins RBAC](../../platform/jenkins/rbac.yaml) |
 | Kaniko `build/kaniko-builder` | 빌드 Pod의 ServiceAccount. 토큰 자동 마운트를 끈다. | [Jenkins RBAC](../../platform/jenkins/rbac.yaml) |

@@ -1,0 +1,14 @@
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: email-delivery-dkim
+  namespace: external-dns
+spec:
+  endpoints:
+    - dnsName: acdyicwlch3lyypstkvxiscbgrlt8xao._domainkey.ggang.cloud
+      recordType: CNAME
+      targets:
+        - acdyicwlch3lyypstkvxiscbgrlt8xao.ggang.cloud.dkim.nrt1.oracleemaildelivery.com
+      providerSpecific:
+        - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
+          value: "false"
