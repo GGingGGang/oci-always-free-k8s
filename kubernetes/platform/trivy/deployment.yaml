@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trivy-server
+  namespace: cicd
+  labels:
+    app.kubernetes.io/name: trivy-server
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: 1500
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trivy-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trivy-server
+        istio.io/dataplane-mode: ambient
+    spec:
+      serviceAccountName: trivy-server
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: trivy
+          image: docker.io/aquasec/trivy:0.72.0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              : "${TRIVY_TOKEN:?TRIVY_TOKEN must not be empty}"
+              exec trivy server \
+                --listen 0.0.0.0:4954 \
+                --cache-dir /tmp/trivy \
+                --timeout 15m \
+                --no-progress
+          env:
+            - name: HOME
+              value: /tmp
+            - name: TRIVY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: trivy-server-auth
+                  key: token
+          ports:
+            - name: http
+              containerPort: 4954
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+              ephemeral-storage: 3Gi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 6Gi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: cache
+              mountPath: /tmp
+      volumes:
+        - name: cache
+          emptyDir:
+            sizeLimit: 5Gi

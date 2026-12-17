@@ -85,7 +85,7 @@ argocd app diff cert-manager --core
 argocd app sync cert-manager --core
 ```
 
-수동 동기화 대상 27개 중 26개는 Sync를 실행할 때 `ServerSideApply=true`로 리소스를 적용한다. [`kyverno-policies` Application](apps/kyverno-policies.yaml)은 `syncPolicy`를 생략해 기본 적용 방식을 사용한다.
+플랫폼 워크로드 Application은 대부분 Sync를 실행할 때 `ServerSideApply=true`로 리소스를 적용한다. [`kyverno-policies` Application](apps/kyverno-policies.yaml)은 `syncPolicy`를 생략해 기본 적용 방식을 사용한다. [`trivy` Application](apps/trivy.yaml)은 [서버 인증 Secret과 디스크 준비](../trivy/README.md)를 마친 뒤 수동 동기화한다.
 
 `argocd` 자체를 동기화할 때는 `argocd-secret`의 diff와 필드 소유권을 확인하고, 동기화 후 관리자 로그인을 검증한다.
 
@@ -99,7 +99,7 @@ argocd app sync cert-manager --core
 | 1 | `cert-manager`, `istio-base` |
 | 2 | `external-dns`, `external-secrets`, `metrics-server`, `istiod`, `istio-cni`, `ztunnel` |
 | 3 | `cert-manager-resources`, `external-dns-records`, `kps`, `jenkins-rbac` |
-| 4 | `istio-gateway`, `jenkins`, `argocd`, `monitoring-resources`, `loki`, `tempo` |
+| 4 | `istio-gateway`, `jenkins`, `argocd`, `monitoring-resources`, `loki`, `tempo`, `trivy` |
 | 5 | `jenkins-httproute`, `argocd-httproute`, `monitoring-httproute`, `app-layer-root`, `alloy` |
 | 6 | `redis`, `nats`, `kyverno` |
 | 7 | `kyverno-policies` |

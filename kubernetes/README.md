@@ -8,6 +8,7 @@
 | --- | --- |
 | 클러스터 기반 구성 | [infra](infra/README.md)에서 네임스페이스와 접근 정책, Istio, DNS, TLS를 구성한다. |
 | 플랫폼 서비스 설치 | [platform](platform/README.md)에서 CI/CD, 데이터 저장소, 관측과 이미지 검증에 필요한 컴포넌트를 선택하고 의존 순서를 확인한다. |
+| 취약점 DB 중복 저장 개선 | [Trivy Server](platform/trivy/README.md)에서 서버 배포, 인증 Secret과 Jenkins 클라이언트 연결 조건을 확인한다. |
 | GitOps 부트스트랩 | [Argo CD](platform/argocd/README.md)에서 AppProject와 루트 Application을 등록한다. |
 
 `platform-root`는 [이 저장소의 Application 정의](platform/argocd/apps)를 자동으로 동기화한다. 개별 플랫폼 워크로드는 각 Application을 수동으로 동기화해 배포한다. Gateway API CRD와 Tailscale은 기반 구성 문서에서, OpenBao는 플랫폼 문서에서 수동 설치 절차를 안내한다. 애플리케이션 배포는 [app-layer.yaml](platform/argocd/apps/app-layer.yaml)에서 외부 `k8s-gitops` 저장소의 `argocd` 경로로 연결한다.
