@@ -31,6 +31,16 @@ argocd app sync kps
 - 묶음은 긴급 발생, 나머지 발생, 종료 순서로 최대 6건을 표시한다. 3건 이하는 공식 운영 가이드 링크가 있으면 첨부한다. 종료는 알림이 끝났다는 의미다. 빌드 성공을 보장하지 않는다.
 - 사전에 없는 알림은 `summary_ko`, `summary`, `description` 순서로 사용한다. 긴 문구는 표시 길이를 제한한다. 신뢰하는 운영 가이드 경로만 링크로 만든다.
 
+#### Jenkins 빌드 실패 알림
+
+`jenkins-shared-library`가 `JenkinsBuildFailed`를 전송할 때 제공한 `annotations.failed_stage`와 `annotations.error_log`를 발생 알림에 표시한다. 오류는 공유 라이브러리가 선별한 문구와 종료 코드로 제한한다. 단계가 없는 기존 알림에는 한국어 기본 설명을 사용한다. 전체 로그는 Jenkins에서 확인한다.
+
+발생 알림이 포함된 묶음이 3건 이하이고 `annotations.description`이 `https://jenkins.ggang.cloud/job/services/job/svc-…/job/…/빌드번호/` 형식일 때만 Jenkins 콘솔 링크를 붙인다. 10분 뒤 만료된 알림에는 실패 상세나 링크를 다시 표시하지 않는다. 표시 형식만 바꿀 때는 `monitoring-resources`만 동기화한다. 새 단계와 오류 정보는 변경된 공유 라이브러리로 실행한 빌드부터 확인할 수 있다.
+
+Trivy가 `Image Scan`에서 빌드를 차단하면 `trivy_critical_count`로 CRITICAL 건수를 표시한다. 3건 이하 묶음에는 대표 식별자와 패키지(`trivy_example_1`부터 `trivy_example_3`까지)를 함께 표시한다. `trivy_report=true`일 때만 검증된 빌드 URL에 `artifact/trivy-report.html`을 붙인다. 리포트는 Jenkins 접근 권한으로 열며 Discord에 파일을 복제하지 않는다. 실행 오류나 종료 알림에는 취약점 건수를 표시하지 않는다.
+
+#### 템플릿 생성과 검증
+
 이 디렉터리에서 Python 3.10 이상, PyYAML, Helm과 운영 버전에 맞춘 [amtool](https://github.com/prometheus/alertmanager/releases/tag/v0.28.1)을 사용한다. 명령은 [Argo CD에 지정한 차트](../../argocd/apps/kps.yaml)와 values를 렌더링한다. 내려받은 차트가 있으면 각 명령에 `--chart /path/to/kube-prometheus-stack-75.0.0.tgz`를 추가할 수 있다.
 
 ```bash

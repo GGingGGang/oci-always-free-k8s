@@ -8,7 +8,7 @@
 | --- | --- |
 | 클러스터 기반 구성 | [infra](infra/README.md)에서 네임스페이스와 접근 정책, Istio, DNS, TLS를 구성한다. |
 | 플랫폼 서비스 설치 | [platform](platform/README.md)에서 CI/CD, 데이터 저장소, 관측과 이미지 검증에 필요한 컴포넌트를 선택하고 의존 순서를 확인한다. |
-| 알림 문구 관리 | [Discord 한국어 알림](platform/monitoring/kps/README.md#한국어-알림-관리)에서 번역 사전과 차트 변경 검증 방법을 확인한다. |
+| 알림 문구 관리 | [Discord 한국어 알림](platform/monitoring/kps/README.md#한국어-알림-관리)에서 번역 사전, [Jenkins 오류 표시](platform/monitoring/kps/README.md#jenkins-빌드-실패-알림), 차트 변경 검증 방법을 확인한다. |
 | 취약점 DB 중복 저장 개선 | [Trivy Server와 인증 Secret](platform/trivy/README.md)을 준비한 뒤 [Jenkins 공통 에이전트](platform/jenkins/README.md#trivy-서버-연결)에서 서버 연결과 캐시 경로를 검증한다. |
 | GitOps 부트스트랩 | [Argo CD](platform/argocd/README.md)에서 AppProject와 루트 Application을 등록한다. |
 

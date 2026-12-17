@@ -155,6 +155,9 @@ spec:
                 {{- else if eq $name "TargetDown" -}}{{- $title = "메트릭 수집 대상 응답 없음" -}}
                 {{- else if eq $name "Watchdog" -}}{{- $title = "알림 경로 점검" -}}
                 {{- end -}}
+                {{- if and (eq $name "JenkinsBuildFailed") (eq .Status "firing") (eq .Annotations.failed_stage "Image Scan") (match "^[1-9][0-9]{0,8}$" .Annotations.trivy_critical_count) -}}
+                  {{- $title = "Trivy 취약점으로 빌드 차단" -}}
+                {{- end -}}
                 {{- $pattern := "^services-(svc-[a-z0-9-]+)-main-([0-9]+)-[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}$" -}}
                 {{- if and (eq $ns "build") (match $pattern $l.pod) -}}
                   {{- $ns = reReplaceAll $pattern "$1 #$2" $l.pod -}}
@@ -303,11 +306,39 @@ spec:
                 {{- else if eq $name "TargetDown" -}}{{- $title = "메트릭 수집 대상 응답 없음" -}}{{- $detail = "같은 그룹에서 10%가 넘는 대상의 메트릭 수집이 실패했어요." -}}{{- $action = "Prometheus의 Targets 화면에서 실패한 주소와 오류를 확인하세요." -}}
                 {{- else if eq $name "Watchdog" -}}{{- $title = "알림 경로 점검" -}}{{- $detail = "알림 경로의 정상 동작을 확인하는 상시 신호예요." -}}{{- $action = "Discord에 표시되면 Watchdog 제외 경로를 확인하세요." -}}
                 {{- end -}}
+                {{- $jenkins := eq $name "JenkinsBuildFailed" -}}
+                {{- $scan := and $jenkins (not $closed) (eq .Annotations.failed_stage "Image Scan") -}}
+                {{- $critical := and $scan (match "^[1-9][0-9]{0,8}$" .Annotations.trivy_critical_count) -}}
+                {{- $archived := and $scan (eq .Annotations.trivy_report "true") -}}
+                {{- $console := "" -}}
+                {{- $report := "" -}}
+                {{- if and $jenkins (not $closed) (le (len $.Alerts) 3) -}}
+                  {{- with .Annotations.description -}}
+                    {{- if match "^https://jenkins[.]ggang[.]cloud/job/services/job/svc-[a-z0-9-]{1,48}/job/[a-zA-Z0-9_][a-zA-Z0-9_.%-]{0,70}/[0-9]{1,10}/$" . -}}
+                      {{- $console = print . "console" -}}
+                      {{- if $archived -}}
+                        {{- $report = print . "artifact/trivy-report.html" -}}
+                      {{- end -}}
+                      {{- $action = "" -}}
+                    {{- end -}}
+                  {{- end -}}
+                {{- end -}}
                 {{- if gt (len $.Alerts) 1 -}}
                   {{- if $closed }}✅ 종료{{ else if eq $level "critical" }}🔴 긴급{{ else if eq $level "warning" }}⚠️ 경고{{ else }}🔔 알림{{ end }} · **{{ printf "%.36s" $title }}**{{ "\n" }}
                 {{- end -}}
                 {{- if $closed -}}
                   {{- if eq (len $.Alerts) 1 }}이 알림이 종료됐어요.{{ end -}}
+                {{- else if $critical -}}
+                  **실패 단계** `Image Scan` · 🔴 **CRITICAL {{ .Annotations.trivy_critical_count }}건**
+                  {{- if le (len $.Alerts) 3 -}}
+                    {{- $notes := .Annotations -}}
+                    {{- range stringSlice "trivy_example_1" "trivy_example_2" "trivy_example_3" -}}
+                      {{- with index $notes . }}{{ "\n" }}• `{{ printf "%.80s" (. | reReplaceAll "[[:cntrl:]`]" "_") }}`{{ end -}}
+                    {{- end -}}
+                  {{- end -}}
+                {{- else if and $jenkins .Annotations.failed_stage -}}
+                  **실패 단계** `{{ printf "%.24s" (.Annotations.failed_stage | reReplaceAll "[[:cntrl:]`@]" "_") }}`
+                  {{- with .Annotations.error_log }}{{ "\n" }}**오류 로그** `{{ printf "%.80s" (. | reReplaceAll "[[:cntrl:]`@]" "_") }}`{{ end -}}
                 {{- else -}}
                   {{- if gt (len $.Alerts) 3 }}{{ $detail = printf "%.68s" $detail }}{{ end -}}
                   {{- printf "%.150s" ($detail | reReplaceAll "[[:space:]]+" " " | reReplaceAll "@" "＠") -}}
@@ -316,7 +347,7 @@ spec:
                 {{- $extra := or $l.container $l.mountpoint $l.condition $l.eviction_signal $l.device $l.integration $l.resource $l.remote_name $l.rule_group $l.controller $l.phase $l.master -}}
                 {{- if and (match "^Node" $name) $l.instance }}{{ $target = $l.instance }}{{ end -}}
                 {{- if and (match "^NodeSystemd" $name) $l.name }}{{ $extra = $l.name }}{{ end -}}
-                {{- if eq $name "JenkinsBuildFailed" -}}
+                {{- if $jenkins -}}
                   {{- $target = or $l.job $l.service "Jenkins" -}}
                   {{- with $l.build }}{{ $extra = printf "#%s" . }}{{ end -}}
                 {{- end -}}
@@ -331,6 +362,8 @@ spec:
                 {{- if and $action (not $closed) }}{{ "\n" }}**먼저 확인** {{ $action }}{{ end -}}
                 {{- "\n" }}`{{ printf "%.60s" (or $name "Alert") }}`
                 {{- if and $closed (not .EndsAt.IsZero) }} · 종료 <t:{{ .EndsAt.Unix }}:f>{{ else if not .StartsAt.IsZero }} · 시작 <t:{{ .StartsAt.Unix }}:f>{{ end -}}
+                {{- with $report }}{{ "\n" }}[Trivy HTML 리포트]({{ . }}){{ end -}}
+                {{- with $console }} · [Jenkins 콘솔 열기]({{ . }}){{ end -}}
                 {{- with .Annotations.runbook_url -}}
                   {{- if and (le (len $.Alerts) 3) (not $closed) (match "^https://runbooks[.]prometheus-operator[.]dev/runbooks/[a-zA-Z0-9/_-]{1,80}$" .) }} · [대응 가이드]({{ . }}){{ end -}}
                 {{- end -}}

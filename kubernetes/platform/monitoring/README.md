@@ -4,7 +4,7 @@
 
 | 구성 | 역할 | Argo CD Application |
 | --- | --- | --- |
-| [Kube Prometheus Stack](kps/README.md) | Prometheus 메트릭 수집과 [한국어 Discord 알림](kps/README.md#한국어-알림-관리) | `kps`, `monitoring-resources`, `monitoring-httproute` |
+| [Kube Prometheus Stack](kps/README.md) | Prometheus 메트릭 수집, [한국어 Discord 알림](kps/README.md#한국어-알림-관리), [Jenkins 실패 단계와 Trivy 리포트](kps/README.md#jenkins-빌드-실패-알림) | `kps`, `monitoring-resources`, `monitoring-httproute` |
 | [Loki](loki/README.md) | 로그 저장과 LogQL 조회 API | `loki` |
 | [Tempo](tempo/README.md) | 트레이스 저장과 조회 API | `tempo` |
 | [Alloy](alloy/README.md) | Kubernetes API 로그 수집과 OTLP 트레이스 전달 | `alloy` |

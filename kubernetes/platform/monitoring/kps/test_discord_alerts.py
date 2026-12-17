@@ -81,9 +81,49 @@ def verify(render, rules, catalog):
     assert "svc-core #1" in example and "build/" + pod in example
     failed = alert("JenkinsBuildFailed", service="svc-web", build="42")
     assert "svc-web #42" in render(failed, namespace="cicd")
+    link = "https://jenkins.ggang.cloud/job/services/job/svc-web/job/main/42/"
+    failed["annotations"].update(description=link)
+    legacy = render(failed)
+    assert "파이프라인 실행 중" in legacy and link + "console" in legacy
+    failed["annotations"].update(failed_stage="Build & Push", error_log="no space left on device · exit 1")
+    text = render(failed, namespace="cicd")
+    assert "**실패 단계** `Build & Push`" in text and "**오류 로그** `no space left on device · exit 1`" in text
+    assert "[Jenkins 콘솔 열기](" + link + "console)" in text and "먼저 확인" not in text
+    assert "실패 단계" in render(failed, waiting)
+    assert "콘솔 열기" not in render(*([failed] * 6))
+    unsafe = deepcopy(failed)
+    unsafe["annotations"].update(description=link.replace(".cloud/", ".cloud.example.org/"),
+                                 error_log="bad`\n@everyone" + "🚦" * 500)
+    text = render(unsafe)
+    assert "example.org" not in text and "@everyone" not in text and "bad`" not in text
+    del unsafe["annotations"]["error_log"]
+    assert "오류 로그" not in render(unsafe) and "먼저 확인" in render(unsafe)
+    scan = deepcopy(failed)
+    scan["annotations"].update(failed_stage="Image Scan", error_log="connection refused")
+    text = render(scan)
+    assert "connection refused" in text and "CRITICAL" not in text and "artifact/" not in text
+    scan["annotations"].update(trivy_report="true", error_log="Trivy 검사 정책 위반")
+    assert "CRITICAL" not in render(scan) and link + "artifact/trivy-report.html" in render(scan)
+    scan["annotations"].update(trivy_critical_count="5", trivy_example_1="CVE-2099-1234 · openssl",
+                               trivy_example_2="GHSA-abcd-1234-abcd · @demo/pkg",
+                               trivy_example_3="CVE-2099-9999 · curl")
+    text = render(scan, namespace="cicd")
+    assert "Trivy 취약점으로 빌드 차단" in text and "CRITICAL 5건" in text
+    assert text.count("• ") == 3 and "CVE-2099-1234 · openssl" in text
+    assert link + "artifact/trivy-report.html" in text and link + "console" in text
+    assert "오류 로그" not in text and "Trivy 검사 정책 위반" not in text
+    crowded = render(*([scan] * 6))
+    assert crowded.count("CRITICAL 5건") == 6 and "CVE-" not in crowded and "artifact/" not in crowded
+    scan["annotations"]["description"] = "https://example.org/job/other/42/"
+    assert "example.org" not in render(scan) and "artifact/" not in render(scan)
+    scan["annotations"]["description"] = link
+    scan["status"] = "resolved"
+    text = render(scan)
+    assert "CRITICAL" not in text and "CVE-" not in text and "artifact/" not in text and "차단" not in text
     failed["status"] = "resolved"
     text = render(failed)
     assert "종료" in text and "성공" not in text and "먼저 확인" not in text
+    assert "실패 단계" not in text and "오류 로그" not in text and "콘솔 열기" not in text
 
     unknown = alert("Unmapped")
     assert "Original summary" in render(unknown, namespace="")

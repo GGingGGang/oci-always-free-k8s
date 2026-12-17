@@ -7,7 +7,7 @@ Terraform으로 OCI에 OKE 클러스터와 네트워크, MySQL을 만들고, Kub
 | 경로 | 이곳에서 관리하는 구성 |
 | --- | --- |
 | [Terraform](terraform/README.md) | VCN과 서브넷, OKE Basic 클러스터와 ARM 워커 2대, HeatWave MySQL, KMS·IAM, Object Storage, 선택적 Email Delivery |
-| [Kubernetes](kubernetes/README.md) | Istio Gateway와 TLS·DNS, Argo CD와 Jenkins, 데이터·시크릿·관측 서비스와 [한국어 Discord 알림](kubernetes/platform/monitoring/kps/README.md#한국어-알림-관리) |
+| [Kubernetes](kubernetes/README.md) | Istio Gateway와 TLS·DNS, Argo CD와 Jenkins, 데이터·시크릿·관측 서비스, [한국어 Discord 알림](kubernetes/platform/monitoring/kps/README.md#한국어-알림-관리)과 [빌드 오류 확인](kubernetes/platform/monitoring/kps/README.md#jenkins-빌드-실패-알림) |
 | [운영 스크립트](scripts/README.md) | HeatWave에 서비스별 DB와 사용자를 만들고 Kubernetes Secret을 등록하거나, 기존 사용자에게 스키마 권한을 추가하는 도구 |
 
 OKE의 공개 API 엔드포인트, 서비스 인입용 NLB, 비공개 워커, MySQL은 각각 다른 서브넷을 사용한다. 서비스 요청은 NLB에서 Istio Gateway로 들어오고, 관리자는 OKE API에 접속한다.
