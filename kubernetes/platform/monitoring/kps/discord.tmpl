@@ -1,0 +1,72 @@
+title: |-
+  {{- $ns := or .GroupLabels.namespace .CommonLabels.namespace "클러스터" -}}
+  {{- if eq (len .Alerts) 1 -}}
+    {{- with index .Alerts 0 -}}
+      {{- $l := .Labels -}}
+      {{- $name := $l.alertname -}}
+      {{- $title := or $name "상태 변경" -}}
+      @@TITLES@@
+      {{- $pattern := "^services-(svc-[a-z0-9-]+)-main-([0-9]+)-[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}$" -}}
+      {{- if and (eq $ns "build") (match $pattern $l.pod) -}}
+        {{- $ns = reReplaceAll $pattern "$1 #$2" $l.pod -}}
+      {{- else if and (eq $name "JenkinsBuildFailed") $l.service -}}
+        {{- $ns = $l.service -}}
+        {{- with $l.build }}{{ $ns = printf "%s #%s" $ns . }}{{ end -}}
+      {{- end -}}
+      {{- if eq .Status "resolved" }}✅ 종료{{ else if eq $l.severity "critical" }}🔴 긴급{{ else if eq $l.severity "warning" }}⚠️ 경고{{ else }}🔔 알림{{ end }} · {{ printf "%.63s" $ns }} · {{ printf "%.56s" $title }}
+    {{- end -}}
+  {{- else -}}
+    {{- if .Alerts.Firing }}🔔{{ else }}✅{{ end }} {{ printf "%.63s" $ns }} · 발생 {{ len .Alerts.Firing }}건 · 종료 {{ len .Alerts.Resolved }}건
+  {{- end -}}
+message: |-
+  {{- $shown := "" -}}
+  {{- range $phase := stringSlice "urgent" "active" "closed" -}}
+    {{- range $.Alerts -}}
+      {{- if ge (len $shown) 6 }}{{ break }}{{ end -}}
+      {{- $l := .Labels -}}
+      {{- $closed := eq .Status "resolved" -}}
+      {{- $level := $l.severity -}}
+      {{- $bucket := "active" -}}
+      {{- if $closed }}{{ $bucket = "closed" }}{{ else if eq $level "critical" }}{{ $bucket = "urgent" }}{{ end -}}
+      {{- if ne $phase $bucket }}{{ continue }}{{ end -}}
+      {{- if $shown }}{{ "\n\n" }}{{ end -}}
+      {{- $shown = print $shown "+" -}}
+      {{- $name := $l.alertname -}}
+      {{- $title := or $name "알림" -}}
+      {{- $detail := or .Annotations.summary_ko .Annotations.summary .Annotations.description "상세 정보 없음" -}}
+      {{- $action := "" -}}
+      @@MESSAGES@@
+      {{- if gt (len $.Alerts) 1 -}}
+        {{- if $closed }}✅ 종료{{ else if eq $level "critical" }}🔴 긴급{{ else if eq $level "warning" }}⚠️ 경고{{ else }}🔔 알림{{ end }} · **{{ printf "%.36s" $title }}**{{ "\n" }}
+      {{- end -}}
+      {{- if $closed -}}
+        {{- if eq (len $.Alerts) 1 }}이 알림이 종료됐어요.{{ end -}}
+      {{- else -}}
+        {{- if gt (len $.Alerts) 3 }}{{ $detail = printf "%.68s" $detail }}{{ end -}}
+        {{- printf "%.150s" ($detail | reReplaceAll "[[:space:]]+" " " | reReplaceAll "@" "＠") -}}
+      {{- end -}}
+      {{- $target := or $l.persistentvolumeclaim $l.persistentvolume $l.deployment $l.statefulset $l.daemonset $l.horizontalpodautoscaler $l.poddisruptionbudget $l.job_name $l.node $l.pod $l.instance $l.service $l.job $l.name $l.cluster -}}
+      {{- $extra := or $l.container $l.mountpoint $l.condition $l.eviction_signal $l.device $l.integration $l.resource $l.remote_name $l.rule_group $l.controller $l.phase $l.master -}}
+      {{- if and (match "^Node" $name) $l.instance }}{{ $target = $l.instance }}{{ end -}}
+      {{- if and (match "^NodeSystemd" $name) $l.name }}{{ $extra = $l.name }}{{ end -}}
+      {{- if eq $name "JenkinsBuildFailed" -}}
+        {{- $target = or $l.job $l.service "Jenkins" -}}
+        {{- with $l.build }}{{ $extra = printf "#%s" . }}{{ end -}}
+      {{- end -}}
+      {{- $prefix := "" -}}
+      {{- with or $l.namespace $.GroupLabels.namespace }}{{ $prefix = printf "%s/" . }}{{ end -}}
+      {{- if or $l.node (match "^Node" $name) }}{{ $prefix = "" }}{{ end -}}
+      {{- if $target -}}
+        {{- if or (not $closed) (eq (len $.Alerts) 1) }}{{ "\n" }}{{ end -}}
+        **대상** `{{ printf "%.86s" (printf "%s%s" $prefix $target | reReplaceAll "[[:cntrl:]`]" "_") }}`
+        {{- with $extra }} · `{{ printf "%.32s" (. | reReplaceAll "[[:cntrl:]`]" "_") }}`{{ end -}}
+      {{- end -}}
+      {{- if and $action (not $closed) }}{{ "\n" }}**먼저 확인** {{ $action }}{{ end -}}
+      {{- "\n" }}`{{ printf "%.60s" (or $name "Alert") }}`
+      {{- if and $closed (not .EndsAt.IsZero) }} · 종료 <t:{{ .EndsAt.Unix }}:f>{{ else if not .StartsAt.IsZero }} · 시작 <t:{{ .StartsAt.Unix }}:f>{{ end -}}
+      {{- with .Annotations.runbook_url -}}
+        {{- if and (le (len $.Alerts) 3) (not $closed) (match "^https://runbooks[.]prometheus-operator[.]dev/runbooks/[a-zA-Z0-9/_-]{1,80}$" .) }} · [대응 가이드]({{ . }}){{ end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if gt (len .Alerts) 6 }}{{ "\n\n" }}전체 {{ len .Alerts }}건 중 6건 표시 · 나머지는 Alertmanager에서 확인하세요.{{ end -}}

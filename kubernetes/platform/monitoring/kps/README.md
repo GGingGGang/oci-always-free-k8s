@@ -21,6 +21,32 @@ argocd app sync kps
 
 [alertmanager-config.yaml](alertmanager-config.yaml)의 AlertmanagerConfig를 전역 설정으로 사용한다. Watchdog은 `null` 수신처로 보내고, 나머지는 억제 규칙과 Discord 라우팅을 적용한다. 웹훅 URL은 `monitoring`의 `discord-webhook` Secret에서 `webhook-url` 키로 참조한다.
 
+### 한국어 알림 관리
+
+[번역 사전](alertmanager-ko.yaml)에 규칙 이름별 제목과 설명, 첫 확인 항목을 둔다. `description`에 하나의 문장이나 심각도별 문장을 쓸 수 있다. 예를 들어 `NodeFilesystemAlmostOutOfSpace`의 warning은 여유 공간 5% 미만, critical은 3% 미만이다. `JenkinsBuildFailed`는 공유 라이브러리가 직접 전송하므로 차트와 별도로 검사한다.
+
+[생성기](discord_alerts.py)가 [표시 형식](discord.tmpl)과 번역 사전을 읽어 [AlertmanagerConfig](alertmanager-config.yaml)의 생성 표시 사이에 Discord 제목과 본문을 작성한다. 변경 시 이 두 필드를 직접 편집하지 않는다. Argo CD의 [monitoring-resources](../../argocd/apps/monitoring-resources.yaml)는 완성된 YAML만 읽는다. 운영 중에는 번역 API나 별도 컨테이너가 필요 없다.
+
+- 단일 알림은 심각도, 네임스페이스 또는 빌드 이름, 증상을 제목에 표시한다. 본문에는 대상, 확인 항목, 규칙 이름, 시각을 넣는다. 시간은 Discord 사용자의 현지 시각으로 표시한다.
+- 묶음은 긴급 발생, 나머지 발생, 종료 순서로 최대 6건을 표시한다. 3건 이하는 공식 운영 가이드 링크가 있으면 첨부한다. 종료는 알림이 끝났다는 의미다. 빌드 성공을 보장하지 않는다.
+- 사전에 없는 알림은 `summary_ko`, `summary`, `description` 순서로 사용한다. 긴 문구는 표시 길이를 제한한다. 신뢰하는 운영 가이드 경로만 링크로 만든다.
+
+이 디렉터리에서 Python 3.10 이상, PyYAML, Helm과 운영 버전에 맞춘 [amtool](https://github.com/prometheus/alertmanager/releases/tag/v0.28.1)을 사용한다. 명령은 [Argo CD에 지정한 차트](../../argocd/apps/kps.yaml)와 values를 렌더링한다. 내려받은 차트가 있으면 각 명령에 `--chart /path/to/kube-prometheus-stack-75.0.0.tgz`를 추가할 수 있다.
+
+```bash
+python3 -m pip install PyYAML==6.0.2
+python3 -B discord_alerts.py --check
+# 누락된 번역과 변경된 임계값을 검토한 뒤 실행한다.
+python3 -B discord_alerts.py --write
+python3 -B discord_alerts.py --check
+python3 -B test_discord_alerts.py
+git diff -- alertmanager-config.yaml
+```
+
+[CI](../../../../.github/workflows/discord-alerts.yml)는 관련 파일이 바뀌면 누락된 이름과 심각도, 규칙 조건 변경 및 생성 결과 차이를 검사하고 [합성 입력](test_discord_alerts.py)으로 메시지를 렌더링한다. 웹훅을 호출하지 않는다. 반영할 때 사전, 템플릿, 생성 결과를 같은 변경에 포함하고 `monitoring-resources`의 diff를 확인한다. 규칙 자체나 웹훅 참조는 이 절차에서 변경하지 않는다.
+
+### 수신처 연결과 실제 전송 테스트
+
 Discord 채널에서 웹훅을 생성하고 해당 URL로 Secret을 준비한다.
 
 ```bash

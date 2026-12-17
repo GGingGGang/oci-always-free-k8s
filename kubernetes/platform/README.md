@@ -12,7 +12,7 @@
 | [Redis](redis/README.md) | `data` | 앱 캐시 |
 | [NATS](nats/README.md) | `data` | 앱 이벤트 전달과 JetStream 메시지 저장 |
 | [OpenBao](openbao/README.md) | `data` | Raft 시크릿 저장소와 OCI KMS 자동 봉인 해제 |
-| [모니터링](monitoring/README.md) | `monitoring` | Kube Prometheus Stack, Loki, Tempo, Alloy |
+| [모니터링](monitoring/README.md) | `monitoring` | Kube Prometheus Stack, [한국어 Discord 알림](monitoring/kps/README.md#한국어-알림-관리), Loki, Tempo, Alloy |
 | [Kyverno](kyverno/README.md) | `kyverno` | 지정된 네임스페이스에서 Pod 생성 시 GHCR 이미지의 Cosign 서명 검증 |
 
 ## 부트스트랩과 동기화

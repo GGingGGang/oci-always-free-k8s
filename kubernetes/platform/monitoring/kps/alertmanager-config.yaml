@@ -28,6 +28,316 @@ spec:
             name: discord-webhook
             key: webhook-url
           sendResolved: true
+          # BEGIN discord_alerts.py (kps 75.0.0, rules 987259ca5f0621cc353a25e71046a9e299f6c22f4f6c417710038c054233a80b)
+          title: |-
+            {{- $ns := or .GroupLabels.namespace .CommonLabels.namespace "클러스터" -}}
+            {{- if eq (len .Alerts) 1 -}}
+              {{- with index .Alerts 0 -}}
+                {{- $l := .Labels -}}
+                {{- $name := $l.alertname -}}
+                {{- $title := or $name "상태 변경" -}}
+                {{- if eq $name "AlertmanagerClusterCrashlooping" -}}{{- $title = "알림 서버 반복 재시작" -}}
+                {{- else if eq $name "AlertmanagerClusterDown" -}}{{- $title = "알림 서버 응답 중단" -}}
+                {{- else if eq $name "AlertmanagerClusterFailedToSendAlerts" -}}{{- $title = "클러스터 전체 알림 전송 실패" -}}
+                {{- else if eq $name "AlertmanagerConfigInconsistent" -}}{{- $title = "알림 서버 설정 불일치" -}}
+                {{- else if eq $name "AlertmanagerFailedReload" -}}{{- $title = "알림 설정 재적용 실패" -}}
+                {{- else if eq $name "AlertmanagerFailedToSendAlerts" -}}{{- $title = "알림 전달 실패" -}}
+                {{- else if eq $name "AlertmanagerMembersInconsistent" -}}{{- $title = "알림 클러스터 연결 불일치" -}}
+                {{- else if eq $name "CPUThrottlingHigh" -}}{{- $title = "컨테이너 CPU 제한 빈도 증가" -}}
+                {{- else if eq $name "ConfigReloaderSidecarErrors" -}}{{- $title = "설정 자동 적용 실패" -}}
+                {{- else if eq $name "InfoInhibitor" -}}{{- $title = "정보 알림 억제 규칙" -}}
+                {{- else if eq $name "JenkinsBuildFailed" -}}{{- $title = "Jenkins 빌드 실패" -}}
+                {{- else if eq $name "KubeAPIDown" -}}{{- $title = "API 서버 수집 대상 누락" -}}
+                {{- else if eq $name "KubeAPIErrorBudgetBurn" -}}{{- $title = "API 서버 오류 예산 소진 가속" -}}
+                {{- else if eq $name "KubeAPITerminatedRequests" -}}{{- $title = "API 요청 강제 종료 증가" -}}
+                {{- else if eq $name "KubeAggregatedAPIDown" -}}{{- $title = "확장 API 가용성 저하" -}}
+                {{- else if eq $name "KubeAggregatedAPIErrors" -}}{{- $title = "확장 API 오류 증가" -}}
+                {{- else if eq $name "KubeCPUOvercommit" -}}{{- $title = "노드 장애 대비 CPU 여유 부족" -}}
+                {{- else if eq $name "KubeCPUQuotaOvercommit" -}}{{- $title = "CPU 할당량 합계 초과" -}}
+                {{- else if eq $name "KubeClientCertificateExpiration" -}}{{- $title = "API 클라이언트 인증서 만료 임박" -}}
+                {{- else if eq $name "KubeClientErrors" -}}{{- $title = "Kubernetes API 호출 오류 증가" -}}
+                {{- else if eq $name "KubeContainerWaiting" -}}{{- $title = "컨테이너 시작 지연" -}}
+                {{- else if eq $name "KubeDaemonSetMisScheduled" -}}{{- $title = "DaemonSet 배치 대상 불일치" -}}
+                {{- else if eq $name "KubeDaemonSetNotScheduled" -}}{{- $title = "DaemonSet 파드 미배치" -}}
+                {{- else if eq $name "KubeDaemonSetRolloutStuck" -}}{{- $title = "DaemonSet 배포 정체" -}}
+                {{- else if eq $name "KubeDeploymentGenerationMismatch" -}}{{- $title = "Deployment 변경 반영 지연" -}}
+                {{- else if eq $name "KubeDeploymentReplicasMismatch" -}}{{- $title = "Deployment 복제본 부족" -}}
+                {{- else if eq $name "KubeDeploymentRolloutStuck" -}}{{- $title = "Deployment 배포 정체" -}}
+                {{- else if eq $name "KubeHpaMaxedOut" -}}{{- $title = "자동 확장 상한 도달" -}}
+                {{- else if eq $name "KubeHpaReplicasMismatch" -}}{{- $title = "자동 확장 목표 미달" -}}
+                {{- else if eq $name "KubeJobFailed" -}}{{- $title = "Job 실행 실패" -}}
+                {{- else if eq $name "KubeJobNotCompleted" -}}{{- $title = "Job 실행 시간 초과" -}}
+                {{- else if eq $name "KubeMemoryOvercommit" -}}{{- $title = "노드 장애 대비 메모리 여유 부족" -}}
+                {{- else if eq $name "KubeMemoryQuotaOvercommit" -}}{{- $title = "메모리 할당량 합계 초과" -}}
+                {{- else if eq $name "KubeNodeEviction" -}}{{- $title = "노드에서 파드 퇴거 발생" -}}
+                {{- else if eq $name "KubeNodeNotReady" -}}{{- $title = "노드 준비 상태 이상" -}}
+                {{- else if eq $name "KubeNodePressure" -}}{{- $title = "노드 자원 부족 신호" -}}
+                {{- else if eq $name "KubeNodeReadinessFlapping" -}}{{- $title = "노드 준비 상태 반복 변경" -}}
+                {{- else if eq $name "KubeNodeUnreachable" -}}{{- $title = "노드 통신 두절" -}}
+                {{- else if eq $name "KubePdbNotEnoughHealthyPods" -}}{{- $title = "PDB 정상 파드 수 부족" -}}
+                {{- else if eq $name "KubePersistentVolumeErrors" -}}{{- $title = "영구 볼륨 상태 이상" -}}
+                {{- else if eq $name "KubePersistentVolumeFillingUp" -}}{{- $title = "영구 볼륨 용량 부족" -}}
+                {{- else if eq $name "KubePersistentVolumeInodesFillingUp" -}}{{- $title = "영구 볼륨 inode 부족" -}}
+                {{- else if eq $name "KubePodCrashLooping" -}}{{- $title = "컨테이너 반복 재시작" -}}
+                {{- else if eq $name "KubePodNotReady" -}}{{- $title = "파드 준비 지연" -}}
+                {{- else if eq $name "KubeQuotaAlmostFull" -}}{{- $title = "네임스페이스 할당량 소진 임박" -}}
+                {{- else if eq $name "KubeQuotaExceeded" -}}{{- $title = "네임스페이스 할당량 초과" -}}
+                {{- else if eq $name "KubeQuotaFullyUsed" -}}{{- $title = "네임스페이스 할당량 소진" -}}
+                {{- else if eq $name "KubeStateMetricsListErrors" -}}{{- $title = "클러스터 상태 목록 조회 오류" -}}
+                {{- else if eq $name "KubeStateMetricsShardingMismatch" -}}{{- $title = "상태 수집 샤드 설정 불일치" -}}
+                {{- else if eq $name "KubeStateMetricsShardsMissing" -}}{{- $title = "상태 수집 샤드 누락" -}}
+                {{- else if eq $name "KubeStateMetricsWatchErrors" -}}{{- $title = "클러스터 상태 변경 감시 오류" -}}
+                {{- else if eq $name "KubeStatefulSetGenerationMismatch" -}}{{- $title = "StatefulSet 변경 반영 지연" -}}
+                {{- else if eq $name "KubeStatefulSetReplicasMismatch" -}}{{- $title = "StatefulSet 복제본 부족" -}}
+                {{- else if eq $name "KubeStatefulSetUpdateNotRolledOut" -}}{{- $title = "StatefulSet 업데이트 정체" -}}
+                {{- else if eq $name "KubeVersionMismatch" -}}{{- $title = "Kubernetes 버전 혼재" -}}
+                {{- else if eq $name "KubeletClientCertificateExpiration" -}}{{- $title = "kubelet 클라이언트 인증서 만료 임박" -}}
+                {{- else if eq $name "KubeletClientCertificateRenewalErrors" -}}{{- $title = "kubelet 클라이언트 인증서 갱신 실패" -}}
+                {{- else if eq $name "KubeletDown" -}}{{- $title = "kubelet 수집 대상 누락" -}}
+                {{- else if eq $name "KubeletPlegDurationHigh" -}}{{- $title = "kubelet 파드 상태 갱신 지연" -}}
+                {{- else if eq $name "KubeletPodStartUpLatencyHigh" -}}{{- $title = "파드 시작 지연" -}}
+                {{- else if eq $name "KubeletServerCertificateExpiration" -}}{{- $title = "kubelet 서버 인증서 만료 임박" -}}
+                {{- else if eq $name "KubeletServerCertificateRenewalErrors" -}}{{- $title = "kubelet 서버 인증서 갱신 실패" -}}
+                {{- else if eq $name "KubeletTooManyPods" -}}{{- $title = "노드 파드 수 한도 임박" -}}
+                {{- else if eq $name "NodeBondingDegraded" -}}{{- $title = "네트워크 본딩 성능 저하" -}}
+                {{- else if eq $name "NodeCPUHighUsage" -}}{{- $title = "노드 CPU 사용률 높음" -}}
+                {{- else if eq $name "NodeClockNotSynchronising" -}}{{- $title = "노드 시각 동기화 중단" -}}
+                {{- else if eq $name "NodeClockSkewDetected" -}}{{- $title = "노드 시각 오차 발생" -}}
+                {{- else if eq $name "NodeDiskIOSaturation" -}}{{- $title = "디스크 입출력 대기 증가" -}}
+                {{- else if eq $name "NodeFileDescriptorLimit" -}}{{- $title = "파일 디스크립터 소진 임박" -}}
+                {{- else if eq $name "NodeFilesystemAlmostOutOfFiles" -}}{{- $title = "파일시스템 inode 부족" -}}
+                {{- else if eq $name "NodeFilesystemAlmostOutOfSpace" -}}{{- $title = "디스크 여유 공간 부족" -}}
+                {{- else if eq $name "NodeFilesystemFilesFillingUp" -}}{{- $title = "파일시스템 inode 소진 예상" -}}
+                {{- else if eq $name "NodeFilesystemSpaceFillingUp" -}}{{- $title = "디스크 공간 소진 예상" -}}
+                {{- else if eq $name "NodeHighNumberConntrackEntriesUsed" -}}{{- $title = "네트워크 연결 추적 한도 임박" -}}
+                {{- else if eq $name "NodeMemoryHighUtilization" -}}{{- $title = "노드 메모리 부족" -}}
+                {{- else if eq $name "NodeMemoryMajorPagesFaults" -}}{{- $title = "디스크에서 메모리 페이지 읽기 급증" -}}
+                {{- else if eq $name "NodeNetworkInterfaceFlapping" -}}{{- $title = "네트워크 연결 상태 반복 변경" -}}
+                {{- else if eq $name "NodeNetworkReceiveErrs" -}}{{- $title = "네트워크 수신 오류 증가" -}}
+                {{- else if eq $name "NodeNetworkTransmitErrs" -}}{{- $title = "네트워크 송신 오류 증가" -}}
+                {{- else if eq $name "NodeRAIDDegraded" -}}{{- $title = "RAID 중복성 저하" -}}
+                {{- else if eq $name "NodeRAIDDiskFailure" -}}{{- $title = "RAID 디스크 오류" -}}
+                {{- else if eq $name "NodeSystemSaturation" -}}{{- $title = "노드 처리 부하 높음" -}}
+                {{- else if eq $name "NodeSystemdServiceCrashlooping" -}}{{- $title = "시스템 서비스 반복 재시작" -}}
+                {{- else if eq $name "NodeSystemdServiceFailed" -}}{{- $title = "시스템 서비스 실패" -}}
+                {{- else if eq $name "NodeTextFileCollectorScrapeError" -}}{{- $title = "텍스트 메트릭 수집 실패" -}}
+                {{- else if eq $name "PrometheusBadConfig" -}}{{- $title = "Prometheus 설정 적용 실패" -}}
+                {{- else if eq $name "PrometheusDuplicateTimestamps" -}}{{- $title = "중복 시각 샘플 폐기" -}}
+                {{- else if eq $name "PrometheusErrorSendingAlertsToAnyAlertmanager" -}}{{- $title = "모든 알림 서버로 전송 오류" -}}
+                {{- else if eq $name "PrometheusErrorSendingAlertsToSomeAlertmanagers" -}}{{- $title = "일부 알림 서버로 전송 오류" -}}
+                {{- else if eq $name "PrometheusHighQueryLoad" -}}{{- $title = "Prometheus 쿼리 부하 높음" -}}
+                {{- else if eq $name "PrometheusKubernetesListWatchFailures" -}}{{- $title = "Kubernetes 대상 탐색 실패" -}}
+                {{- else if eq $name "PrometheusLabelLimitHit" -}}{{- $title = "수집 라벨 제한 초과" -}}
+                {{- else if eq $name "PrometheusMissingRuleEvaluations" -}}{{- $title = "규칙 평가 누락" -}}
+                {{- else if eq $name "PrometheusNotConnectedToAlertmanagers" -}}{{- $title = "알림 서버 연결 없음" -}}
+                {{- else if eq $name "PrometheusNotIngestingSamples" -}}{{- $title = "메트릭 수집 중단" -}}
+                {{- else if eq $name "PrometheusNotificationQueueRunningFull" -}}{{- $title = "알림 전송 대기열 포화 예상" -}}
+                {{- else if eq $name "PrometheusOperatorListErrors" -}}{{- $title = "모니터링 리소스 목록 조회 실패" -}}
+                {{- else if eq $name "PrometheusOperatorNodeLookupErrors" -}}{{- $title = "모니터링 노드 조회 오류" -}}
+                {{- else if eq $name "PrometheusOperatorNotReady" -}}{{- $title = "모니터링 컨트롤러 준비 지연" -}}
+                {{- else if eq $name "PrometheusOperatorReconcileErrors" -}}{{- $title = "모니터링 설정 반영 오류" -}}
+                {{- else if eq $name "PrometheusOperatorRejectedResources" -}}{{- $title = "모니터링 리소스 거부" -}}
+                {{- else if eq $name "PrometheusOperatorStatusUpdateErrors" -}}{{- $title = "모니터링 상태 기록 오류" -}}
+                {{- else if eq $name "PrometheusOperatorSyncFailed" -}}{{- $title = "모니터링 리소스 동기화 실패" -}}
+                {{- else if eq $name "PrometheusOperatorWatchErrors" -}}{{- $title = "모니터링 리소스 감시 실패" -}}
+                {{- else if eq $name "PrometheusOutOfOrderTimestamps" -}}{{- $title = "시각이 역전된 샘플 폐기" -}}
+                {{- else if eq $name "PrometheusRemoteStorageFailures" -}}{{- $title = "원격 저장소 전송 실패" -}}
+                {{- else if eq $name "PrometheusRemoteWriteBehind" -}}{{- $title = "원격 쓰기 지연" -}}
+                {{- else if eq $name "PrometheusRemoteWriteDesiredShards" -}}{{- $title = "원격 쓰기 병렬 처리 한도 도달" -}}
+                {{- else if eq $name "PrometheusRuleFailures" -}}{{- $title = "Prometheus 규칙 평가 실패" -}}
+                {{- else if eq $name "PrometheusSDRefreshFailure" -}}{{- $title = "수집 대상 탐색 갱신 실패" -}}
+                {{- else if eq $name "PrometheusScrapeBodySizeLimitHit" -}}{{- $title = "수집 응답 크기 초과" -}}
+                {{- else if eq $name "PrometheusScrapeSampleLimitHit" -}}{{- $title = "수집 샘플 수 초과" -}}
+                {{- else if eq $name "PrometheusTSDBCompactionsFailing" -}}{{- $title = "시계열 저장소 블록 병합 실패" -}}
+                {{- else if eq $name "PrometheusTSDBReloadsFailing" -}}{{- $title = "시계열 저장소 블록 로드 실패" -}}
+                {{- else if eq $name "PrometheusTargetLimitHit" -}}{{- $title = "수집 대상 수 초과" -}}
+                {{- else if eq $name "PrometheusTargetSyncFailure" -}}{{- $title = "수집 대상 동기화 실패" -}}
+                {{- else if eq $name "TargetDown" -}}{{- $title = "메트릭 수집 대상 응답 없음" -}}
+                {{- else if eq $name "Watchdog" -}}{{- $title = "알림 경로 점검" -}}
+                {{- end -}}
+                {{- $pattern := "^services-(svc-[a-z0-9-]+)-main-([0-9]+)-[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}$" -}}
+                {{- if and (eq $ns "build") (match $pattern $l.pod) -}}
+                  {{- $ns = reReplaceAll $pattern "$1 #$2" $l.pod -}}
+                {{- else if and (eq $name "JenkinsBuildFailed") $l.service -}}
+                  {{- $ns = $l.service -}}
+                  {{- with $l.build }}{{ $ns = printf "%s #%s" $ns . }}{{ end -}}
+                {{- end -}}
+                {{- if eq .Status "resolved" }}✅ 종료{{ else if eq $l.severity "critical" }}🔴 긴급{{ else if eq $l.severity "warning" }}⚠️ 경고{{ else }}🔔 알림{{ end }} · {{ printf "%.63s" $ns }} · {{ printf "%.56s" $title }}
+              {{- end -}}
+            {{- else -}}
+              {{- if .Alerts.Firing }}🔔{{ else }}✅{{ end }} {{ printf "%.63s" $ns }} · 발생 {{ len .Alerts.Firing }}건 · 종료 {{ len .Alerts.Resolved }}건
+            {{- end -}}
+          message: |-
+            {{- $shown := "" -}}
+            {{- range $phase := stringSlice "urgent" "active" "closed" -}}
+              {{- range $.Alerts -}}
+                {{- if ge (len $shown) 6 }}{{ break }}{{ end -}}
+                {{- $l := .Labels -}}
+                {{- $closed := eq .Status "resolved" -}}
+                {{- $level := $l.severity -}}
+                {{- $bucket := "active" -}}
+                {{- if $closed }}{{ $bucket = "closed" }}{{ else if eq $level "critical" }}{{ $bucket = "urgent" }}{{ end -}}
+                {{- if ne $phase $bucket }}{{ continue }}{{ end -}}
+                {{- if $shown }}{{ "\n\n" }}{{ end -}}
+                {{- $shown = print $shown "+" -}}
+                {{- $name := $l.alertname -}}
+                {{- $title := or $name "알림" -}}
+                {{- $detail := or .Annotations.summary_ko .Annotations.summary .Annotations.description "상세 정보 없음" -}}
+                {{- $action := "" -}}
+                {{- if eq $name "AlertmanagerClusterCrashlooping" -}}{{- $title = "알림 서버 반복 재시작" -}}{{- $detail = "같은 클러스터의 Alertmanager 인스턴스 중 절반 이상이 반복해서 재시작돼요." -}}{{- $action = "종료 사유와 직전 컨테이너 로그, 설정 오류를 확인하세요." -}}
+                {{- else if eq $name "AlertmanagerClusterDown" -}}{{- $title = "알림 서버 응답 중단" -}}{{- $detail = "클러스터 내 Alertmanager 인스턴스 절반 이상에 연결할 수 없어요." -}}{{- $action = "파드 상태와 Prometheus 수집 대상의 오류를 확인하세요." -}}
+                {{- else if eq $name "AlertmanagerClusterFailedToSendAlerts" -}}{{- $title = "클러스터 전체 알림 전송 실패" -}}{{- if eq $level "critical" -}}{{- $detail = "모든 인스턴스가 중요 수신처로 알림을 보내는 데 실패했어요." -}}{{- else if eq $level "warning" -}}{{- $detail = "모든 인스턴스가 일반 수신처로 알림을 보내는 데 실패했어요." -}}{{- end -}}{{- $action = "수신처의 응답 코드와 웹훅 연결 상태를 확인하세요." -}}
+                {{- else if eq $name "AlertmanagerConfigInconsistent" -}}{{- $title = "알림 서버 설정 불일치" -}}{{- $detail = "같은 클러스터의 Alertmanager 인스턴스마다 적용된 설정이 달라요." -}}{{- $action = "최근 설정 배포와 인스턴스별 재적용 결과를 비교하세요." -}}
+                {{- else if eq $name "AlertmanagerFailedReload" -}}{{- $title = "알림 설정 재적용 실패" -}}{{- $detail = "Alertmanager가 변경된 설정을 읽지 못했어요." -}}{{- $action = "최근 변경한 설정과 템플릿의 구문 오류를 확인하세요." -}}
+                {{- else if eq $name "AlertmanagerFailedToSendAlerts" -}}{{- $title = "알림 전달 실패" -}}{{- $detail = "Alertmanager 인스턴스에서 알림 전송 오류가 발생했어요." -}}{{- $action = "수신처별 전송 오류 로그와 응답 코드를 확인하세요." -}}
+                {{- else if eq $name "AlertmanagerMembersInconsistent" -}}{{- $title = "알림 클러스터 연결 불일치" -}}{{- $detail = "일부 Alertmanager 인스턴스가 다른 구성원을 모두 찾지 못해요." -}}{{- $action = "인스턴스별 피어 목록과 피어 간 네트워크를 확인하세요." -}}
+                {{- else if eq $name "CPUThrottlingHigh" -}}{{- $title = "컨테이너 CPU 제한 빈도 증가" -}}{{- $detail = "컨테이너가 CPU 사용을 자주 제한받고 있어요." -}}{{- $action = "CPU 사용량과 한도, 같은 시간대의 응답 지연을 비교하세요." -}}
+                {{- else if eq $name "ConfigReloaderSidecarErrors" -}}{{- $title = "설정 자동 적용 실패" -}}{{- $detail = "설정 재적용 컨테이너가 10분 동안 한 번도 성공하지 못했어요." -}}{{- $action = "config-reloader 로그와 최근 설정 변경을 확인하세요." -}}
+                {{- else if eq $name "InfoInhibitor" -}}{{- $title = "정보 알림 억제 규칙" -}}{{- $detail = "같은 네임스페이스의 정보 알림을 걸러내는 규칙이 활성화됐어요." -}}{{- $action = "정보 알림이 노출되면 Alertmanager 억제 규칙을 확인하세요." -}}
+                {{- else if eq $name "JenkinsBuildFailed" -}}{{- $title = "Jenkins 빌드 실패" -}}{{- $detail = "파이프라인 실행 중 오류가 발생했어요." -}}{{- $action = "Jenkins 콘솔에서 처음 실패한 단계의 로그를 확인하세요." -}}
+                {{- else if eq $name "KubeAPIDown" -}}{{- $title = "API 서버 수집 대상 누락" -}}{{- $detail = "Prometheus가 Kubernetes API 서버 수집 대상을 찾지 못해요." -}}{{- $action = "API 서버 응답과 서비스 탐색 결과를 각각 확인하세요." -}}
+                {{- else if eq $name "KubeAPIErrorBudgetBurn" -}}{{- $title = "API 서버 오류 예산 소진 가속" -}}{{- $detail = "API 서버의 오류 예산이 허용 수준보다 빠르게 줄어들고 있어요." -}}{{- $action = "요청 유형별 오류율과 응답 지연이 늘어난 구간을 확인하세요." -}}
+                {{- else if eq $name "KubeAPITerminatedRequests" -}}{{- $title = "API 요청 강제 종료 증가" -}}{{- $detail = "API 서버가 수신 요청의 20%를 초과해 처리를 중단했어요." -}}{{- $action = "요청량과 서버 과부하, 요청 제한 지표를 확인하세요." -}}
+                {{- else if eq $name "KubeAggregatedAPIDown" -}}{{- $title = "확장 API 가용성 저하" -}}{{- $detail = "최근 10분간 확장 API의 가용성이 85% 미만이에요." -}}{{- $action = "APIService의 상태 조건과 연결된 서비스 엔드포인트를 확인하세요." -}}
+                {{- else if eq $name "KubeAggregatedAPIErrors" -}}{{- $title = "확장 API 오류 증가" -}}{{- $detail = "Kubernetes 확장 API에서 오류가 반복되고 있어요." -}}{{- $action = "영향을 받은 APIService의 상태와 백엔드 로그를 확인하세요." -}}
+                {{- else if eq $name "KubeCPUOvercommit" -}}{{- $title = "노드 장애 대비 CPU 여유 부족" -}}{{- $detail = "노드 한 대가 중단되면 남은 CPU로 파드 요청량을 감당하기 어려워요." -}}{{- $action = "노드별 할당 가능 CPU와 파드 요청량을 비교하세요." -}}
+                {{- else if eq $name "KubeCPUQuotaOvercommit" -}}{{- $title = "CPU 할당량 합계 초과" -}}{{- $detail = "네임스페이스별 CPU 할당량 합계가 클러스터 용량을 넘었어요." -}}{{- $action = "ResourceQuota의 CPU 설정과 노드 용량을 비교하세요." -}}
+                {{- else if eq $name "KubeClientCertificateExpiration" -}}{{- $title = "API 클라이언트 인증서 만료 임박" -}}{{- if eq $level "critical" -}}{{- $detail = "API 서버 인증에 사용되는 클라이언트 인증서의 남은 기간이 24시간 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "API 서버 인증에 사용되는 클라이언트 인증서의 남은 기간이 7일 미만이에요." -}}{{- end -}}{{- $action = "만료 예정 인증서의 사용 주체와 갱신 상태를 확인하세요." -}}
+                {{- else if eq $name "KubeClientErrors" -}}{{- $title = "Kubernetes API 호출 오류 증가" -}}{{- $detail = "클라이언트의 API 서버 요청 중 오류 비율이 높아졌어요." -}}{{- $action = "해당 클라이언트 로그와 API 응답 코드를 확인하세요." -}}
+                {{- else if eq $name "KubeContainerWaiting" -}}{{- $title = "컨테이너 시작 지연" -}}{{- $detail = "컨테이너가 1시간 이상 대기 중이에요." -}}{{- $action = "대기 사유와 파드 이벤트에서 이미지와 볼륨 오류를 확인하세요." -}}
+                {{- else if eq $name "KubeDaemonSetMisScheduled" -}}{{- $title = "DaemonSet 배치 대상 불일치" -}}{{- $detail = "대상에서 제외된 노드에 DaemonSet 파드가 남아 있어요." -}}{{- $action = "노드 라벨과 DaemonSet의 배치 조건을 비교하세요." -}}
+                {{- else if eq $name "KubeDaemonSetNotScheduled" -}}{{- $title = "DaemonSet 파드 미배치" -}}{{- $detail = "일부 대상 노드에 필요한 DaemonSet 파드가 없어요." -}}{{- $action = "노드의 taint와 허용 조건, 스케줄링 이벤트를 확인하세요." -}}
+                {{- else if eq $name "KubeDaemonSetRolloutStuck" -}}{{- $title = "DaemonSet 배포 정체" -}}{{- $detail = "DaemonSet 업데이트가 진행되지 않고 있어요." -}}{{- $action = "업데이트되지 않은 노드와 새 파드의 준비 상태를 확인하세요." -}}
+                {{- else if eq $name "KubeDeploymentGenerationMismatch" -}}{{- $title = "Deployment 변경 반영 지연" -}}{{- $detail = "컨트롤러가 최신 Deployment 변경을 반영하지 못했어요." -}}{{- $action = "세대 번호와 관측된 세대 번호, 컨트롤러 이벤트를 비교하세요." -}}
+                {{- else if eq $name "KubeDeploymentReplicasMismatch" -}}{{- $title = "Deployment 복제본 부족" -}}{{- $detail = "사용 가능한 파드 수가 Deployment의 목표에 미치지 못해요." -}}{{- $action = "ReplicaSet 이벤트와 개별 파드의 준비 상태를 확인하세요." -}}
+                {{- else if eq $name "KubeDeploymentRolloutStuck" -}}{{- $title = "Deployment 배포 정체" -}}{{- $detail = "Deployment의 배포 진행이 멈췄어요." -}}{{- $action = "배포 상태 조건과 새 ReplicaSet의 첫 실패 이벤트를 확인하세요." -}}
+                {{- else if eq $name "KubeHpaMaxedOut" -}}{{- $title = "자동 확장 상한 도달" -}}{{- $detail = "HPA가 최대 복제본 수에 도달했어요." -}}{{- $action = "부하 추이와 목표 지표, 노드 여유 용량을 확인하세요." -}}
+                {{- else if eq $name "KubeHpaReplicasMismatch" -}}{{- $title = "자동 확장 목표 미달" -}}{{- $detail = "HPA의 목표 복제본 수와 현재 복제본 수가 계속 달라요." -}}{{- $action = "HPA 이벤트와 대상 워크로드의 배치 실패 여부를 확인하세요." -}}
+                {{- else if eq $name "KubeJobFailed" -}}{{- $title = "Job 실행 실패" -}}{{- $detail = "Kubernetes Job이 성공적으로 완료되지 않았어요." -}}{{- $action = "실패한 파드의 종료 코드와 로그, 재시도 횟수를 확인하세요." -}}
+                {{- else if eq $name "KubeJobNotCompleted" -}}{{- $title = "Job 실행 시간 초과" -}}{{- $detail = "Job이 기준 시간 내에 완료되지 않았어요." -}}{{- $action = "작업의 진행 로그와 대기 중인 파드, 외부 의존성을 확인하세요." -}}
+                {{- else if eq $name "KubeMemoryOvercommit" -}}{{- $title = "노드 장애 대비 메모리 여유 부족" -}}{{- $detail = "노드 한 대가 중단되면 남은 메모리로 파드 요청량을 감당하기 어려워요." -}}{{- $action = "노드별 할당 가능 메모리와 파드 요청량을 비교하세요." -}}
+                {{- else if eq $name "KubeMemoryQuotaOvercommit" -}}{{- $title = "메모리 할당량 합계 초과" -}}{{- $detail = "네임스페이스별 메모리 할당량 합계가 클러스터 용량을 넘었어요." -}}{{- $action = "ResourceQuota의 메모리 설정과 노드 용량을 비교하세요." -}}
+                {{- else if eq $name "KubeNodeEviction" -}}{{- $title = "노드에서 파드 퇴거 발생" -}}{{- $detail = "노드가 파드를 퇴거시키고 있어요." -}}{{- $action = "노드 이벤트의 퇴거 사유와 메모리, 임시 저장소 여유를 확인하세요." -}}
+                {{- else if eq $name "KubeNodeNotReady" -}}{{- $title = "노드 준비 상태 이상" -}}{{- $detail = "노드가 15분 이상 Ready 상태로 돌아오지 않았어요." -}}{{- $action = "노드 상태 조건과 최근 이벤트, kubelet 연결을 확인하세요." -}}
+                {{- else if eq $name "KubeNodePressure" -}}{{- $title = "노드 자원 부족 신호" -}}{{- $detail = "노드에서 자원 부족 상태가 지속되고 있어요." -}}{{- $action = "노드 상태 조건에서 디스크, 메모리, 프로세스 중 부족한 자원을 확인하세요." -}}
+                {{- else if eq $name "KubeNodeReadinessFlapping" -}}{{- $title = "노드 준비 상태 반복 변경" -}}{{- $detail = "노드의 Ready 상태가 자주 바뀌고 있어요." -}}{{- $action = "변경 시각을 기준으로 kubelet 재시작과 네트워크 오류를 확인하세요." -}}
+                {{- else if eq $name "KubeNodeUnreachable" -}}{{- $title = "노드 통신 두절" -}}{{- $detail = "클러스터에서 노드에 연결할 수 없는 상태가 지속되고 있어요." -}}{{- $action = "노드의 마지막 상태 보고 시각과 네트워크 연결을 확인하세요." -}}
+                {{- else if eq $name "KubePdbNotEnoughHealthyPods" -}}{{- $title = "PDB 정상 파드 수 부족" -}}{{- $detail = "정상 파드 수가 중단 예산에서 요구하는 수준에 못 미쳐요." -}}{{- $action = "PDB 대상 파드의 준비 상태와 최소 가용 수를 확인하세요." -}}
+                {{- else if eq $name "KubePersistentVolumeErrors" -}}{{- $title = "영구 볼륨 상태 이상" -}}{{- $detail = "영구 볼륨이 정상적으로 사용 가능한 상태가 아니에요." -}}{{- $action = "PV 상태와 스토리지 프로비저너 이벤트를 확인하세요." -}}
+                {{- else if eq $name "KubePersistentVolumeFillingUp" -}}{{- $title = "영구 볼륨 용량 부족" -}}{{- if eq $level "critical" -}}{{- $detail = "영구 볼륨의 남은 공간이 3% 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "현재 추세라면 4일 안에 볼륨의 남은 공간이 소진돼요." -}}{{- end -}}{{- $action = "PVC 사용량 추이와 증가한 파일, 확장 가능 여부를 확인하세요." -}}
+                {{- else if eq $name "KubePersistentVolumeInodesFillingUp" -}}{{- $title = "영구 볼륨 inode 부족" -}}{{- if eq $level "critical" -}}{{- $detail = "영구 볼륨의 남은 inode가 3% 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "현재 추세라면 4일 안에 볼륨의 inode가 소진돼요." -}}{{- end -}}{{- $action = "볼륨의 inode 사용률과 작은 파일이 급증한 경로를 확인하세요." -}}
+                {{- else if eq $name "KubePodCrashLooping" -}}{{- $title = "컨테이너 반복 재시작" -}}{{- $detail = "컨테이너가 반복해서 종료된 뒤 재시작을 기다리고 있어요." -}}{{- $action = "직전 컨테이너의 종료 사유와 로그를 확인하세요." -}}
+                {{- else if eq $name "KubePodNotReady" -}}{{- $title = "파드 준비 지연" -}}{{- $detail = "파드가 15분 이상 준비되지 않았어요." -}}{{- $action = "파드 이벤트에서 스케줄링 실패, 이미지 다운로드 오류, 퇴거 기록을 확인하세요." -}}
+                {{- else if eq $name "KubeQuotaAlmostFull" -}}{{- $title = "네임스페이스 할당량 소진 임박" -}}{{- $detail = "자원 할당량의 90%를 넘게 사용하고 있어요." -}}{{- $action = "해당 자원의 사용량과 할당 한도, 증가 추이를 확인하세요." -}}
+                {{- else if eq $name "KubeQuotaExceeded" -}}{{- $title = "네임스페이스 할당량 초과" -}}{{- $detail = "자원 사용량이 네임스페이스 할당 한도를 넘었어요." -}}{{- $action = "ResourceQuota에서 초과 항목과 최근 한도 변경을 확인하세요." -}}
+                {{- else if eq $name "KubeQuotaFullyUsed" -}}{{- $title = "네임스페이스 할당량 소진" -}}{{- $detail = "해당 자원에 배정된 할당량을 모두 사용했어요." -}}{{- $action = "할당량 사용 내역과 새 요청이 거부된 이벤트를 확인하세요." -}}
+                {{- else if eq $name "KubeStateMetricsListErrors" -}}{{- $title = "클러스터 상태 목록 조회 오류" -}}{{- $detail = "kube-state-metrics가 오브젝트 목록을 가져오는 데 실패하고 있어요." -}}{{- $action = "대상 리소스의 목록 조회 권한과 API 서버 응답을 확인하세요." -}}
+                {{- else if eq $name "KubeStateMetricsShardingMismatch" -}}{{- $title = "상태 수집 샤드 설정 불일치" -}}{{- $detail = "kube-state-metrics 인스턴스마다 설정된 샤드 수가 달라요." -}}{{- $action = "인스턴스별 샤드 수와 배포 설정을 비교하세요." -}}
+                {{- else if eq $name "KubeStateMetricsShardsMissing" -}}{{- $title = "상태 수집 샤드 누락" -}}{{- $detail = "kube-state-metrics에 필요한 샤드 일부가 보이지 않아요." -}}{{- $action = "샤드 번호별 파드 상태와 수집 대상 등록을 확인하세요." -}}
+                {{- else if eq $name "KubeStateMetricsWatchErrors" -}}{{- $title = "클러스터 상태 변경 감시 오류" -}}{{- $detail = "kube-state-metrics가 리소스 변경을 감시하지 못하고 있어요." -}}{{- $action = "감시 권한과 API 서버 연결 오류를 확인하세요." -}}
+                {{- else if eq $name "KubeStatefulSetGenerationMismatch" -}}{{- $title = "StatefulSet 변경 반영 지연" -}}{{- $detail = "컨트롤러가 최신 StatefulSet 변경을 반영하지 못했어요." -}}{{- $action = "관측된 세대 번호와 StatefulSet 이벤트를 확인하세요." -}}
+                {{- else if eq $name "KubeStatefulSetReplicasMismatch" -}}{{- $title = "StatefulSet 복제본 부족" -}}{{- $detail = "준비된 StatefulSet 파드 수가 목표보다 적어요." -}}{{- $action = "준비되지 않은 파드의 순번과 PVC 연결 상태를 확인하세요." -}}
+                {{- else if eq $name "KubeStatefulSetUpdateNotRolledOut" -}}{{- $title = "StatefulSet 업데이트 정체" -}}{{- $detail = "새 리비전으로의 교체가 완료되지 않았어요." -}}{{- $action = "현재 리비전과 업데이트 리비전, 교체가 멈춘 파드를 확인하세요." -}}
+                {{- else if eq $name "KubeVersionMismatch" -}}{{- $title = "Kubernetes 버전 혼재" -}}{{- $detail = "여러 Kubernetes 구성 요소의 주 버전이나 부 버전이 달라요." -}}{{- $action = "진행 중인 업그레이드와 구성 요소별 호환 범위를 확인하세요." -}}
+                {{- else if eq $name "KubeletClientCertificateExpiration" -}}{{- $title = "kubelet 클라이언트 인증서 만료 임박" -}}{{- if eq $level "critical" -}}{{- $detail = "API 서버에 연결하는 kubelet 인증서의 남은 기간이 24시간 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "API 서버에 연결하는 kubelet 인증서의 남은 기간이 7일 미만이에요." -}}{{- end -}}{{- $action = "해당 노드의 인증서 갱신 로그와 대기 중인 서명 요청을 확인하세요." -}}
+                {{- else if eq $name "KubeletClientCertificateRenewalErrors" -}}{{- $title = "kubelet 클라이언트 인증서 갱신 실패" -}}{{- $detail = "kubelet이 API 서버에 연결할 인증서를 갱신하지 못했어요." -}}{{- $action = "인증서 서명 요청의 승인 상태와 kubelet 로그를 확인하세요." -}}
+                {{- else if eq $name "KubeletDown" -}}{{- $title = "kubelet 수집 대상 누락" -}}{{- $detail = "Prometheus가 kubelet 수집 대상을 찾지 못해요." -}}{{- $action = "노드와 kubelet 서비스의 엔드포인트, 탐색 결과를 확인하세요." -}}
+                {{- else if eq $name "KubeletPlegDurationHigh" -}}{{- $title = "kubelet 파드 상태 갱신 지연" -}}{{- $detail = "파드 상태를 다시 조회하는 시간의 99백분위수가 10초 이상이에요." -}}{{- $action = "컨테이너 런타임 응답 시간과 노드 디스크 지연을 확인하세요." -}}
+                {{- else if eq $name "KubeletPodStartUpLatencyHigh" -}}{{- $title = "파드 시작 지연" -}}{{- $detail = "파드 시작 시간의 99백분위수가 60초를 넘었어요." -}}{{- $action = "느린 노드에서 이미지 다운로드와 볼륨 연결 이벤트를 확인하세요." -}}
+                {{- else if eq $name "KubeletServerCertificateExpiration" -}}{{- $title = "kubelet 서버 인증서 만료 임박" -}}{{- if eq $level "critical" -}}{{- $detail = "kubelet 서버 인증서의 남은 기간이 24시간 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "kubelet 서버 인증서의 남은 기간이 7일 미만이에요." -}}{{- end -}}{{- $action = "해당 노드의 서버 인증서와 자동 갱신 상태를 확인하세요." -}}
+                {{- else if eq $name "KubeletServerCertificateRenewalErrors" -}}{{- $title = "kubelet 서버 인증서 갱신 실패" -}}{{- $detail = "kubelet이 서버 인증서를 갱신하지 못했어요." -}}{{- $action = "서버 인증서 서명 요청과 kubelet 갱신 로그를 확인하세요." -}}
+                {{- else if eq $name "KubeletTooManyPods" -}}{{- $title = "노드 파드 수 한도 임박" -}}{{- $detail = "노드가 수용할 수 있는 파드 수의 95%를 넘었어요." -}}{{- $action = "노드별 파드 수와 추가 파드에 필요한 배치 여유를 확인하세요." -}}
+                {{- else if eq $name "NodeBondingDegraded" -}}{{- $title = "네트워크 본딩 성능 저하" -}}{{- $detail = "묶여 있는 네트워크 인터페이스 중 일부가 동작하지 않아요." -}}{{- $action = "본딩 구성과 각 인터페이스의 링크 상태를 확인하세요." -}}
+                {{- else if eq $name "NodeCPUHighUsage" -}}{{- $title = "노드 CPU 사용률 높음" -}}{{- $detail = "CPU 사용률이 15분 이상 90%를 넘었어요." -}}{{- $action = "CPU 사용량이 큰 파드와 최근 트래픽 변화를 확인하세요." -}}
+                {{- else if eq $name "NodeClockNotSynchronising" -}}{{- $title = "노드 시각 동기화 중단" -}}{{- $detail = "노드가 기준 시각에 동기화되지 않고 있어요." -}}{{- $action = "시간 동기화 서비스 상태와 NTP 서버 연결을 확인하세요." -}}
+                {{- else if eq $name "NodeClockSkewDetected" -}}{{- $title = "노드 시각 오차 발생" -}}{{- $detail = "기준 시각과 노드 시각의 차이가 허용 범위를 벗어났어요." -}}{{- $action = "NTP 동기화 상태와 시간 오차 추이를 확인하세요." -}}
+                {{- else if eq $name "NodeDiskIOSaturation" -}}{{- $title = "디스크 입출력 대기 증가" -}}{{- $detail = "디스크의 입출력 대기열이 길어진 상태가 이어지고 있어요." -}}{{- $action = "해당 장치의 읽기와 쓰기 지연, 사용량이 큰 작업을 확인하세요." -}}
+                {{- else if eq $name "NodeFileDescriptorLimit" -}}{{- $title = "파일 디스크립터 소진 임박" -}}{{- if eq $level "critical" -}}{{- $detail = "노드의 파일 디스크립터 사용률이 90%를 넘었어요." -}}{{- else if eq $level "warning" -}}{{- $detail = "노드의 파일 디스크립터 사용률이 70%를 넘었어요." -}}{{- end -}}{{- $action = "열린 파일과 소켓이 많은 프로세스, 노드 한도를 확인하세요." -}}
+                {{- else if eq $name "NodeFilesystemAlmostOutOfFiles" -}}{{- $title = "파일시스템 inode 부족" -}}{{- if eq $level "critical" -}}{{- $detail = "파일시스템의 남은 inode가 3% 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "파일시스템의 남은 inode가 5% 미만이에요." -}}{{- end -}}{{- $action = "df -i로 inode 사용률과 작은 파일이 많은 경로를 확인하세요." -}}
+                {{- else if eq $name "NodeFilesystemAlmostOutOfSpace" -}}{{- $title = "디스크 여유 공간 부족" -}}{{- if eq $level "critical" -}}{{- $detail = "파일시스템에 남은 공간이 3% 미만이에요." -}}{{- else if eq $level "warning" -}}{{- $detail = "파일시스템에 남은 공간이 5% 미만이에요." -}}{{- end -}}{{- $action = "해당 마운트에서 최근 커진 로그, 이미지, 캐시를 확인하세요." -}}
+                {{- else if eq $name "NodeFilesystemFilesFillingUp" -}}{{- $title = "파일시스템 inode 소진 예상" -}}{{- if eq $level "critical" -}}{{- $detail = "현재 추세라면 4시간 안에 inode가 소진돼요." -}}{{- else if eq $level "warning" -}}{{- $detail = "현재 추세라면 24시간 안에 inode가 소진돼요." -}}{{- end -}}{{- $action = "파일 생성 속도와 작은 파일이 쌓이는 경로를 확인하세요." -}}
+                {{- else if eq $name "NodeFilesystemSpaceFillingUp" -}}{{- $title = "디스크 공간 소진 예상" -}}{{- if eq $level "critical" -}}{{- $detail = "현재 추세라면 4시간 안에 디스크 공간이 소진돼요." -}}{{- else if eq $level "warning" -}}{{- $detail = "현재 추세라면 24시간 안에 디스크 공간이 소진돼요." -}}{{- end -}}{{- $action = "해당 마운트의 여유 공간과 최근 급증한 경로를 확인하세요." -}}
+                {{- else if eq $name "NodeHighNumberConntrackEntriesUsed" -}}{{- $title = "네트워크 연결 추적 한도 임박" -}}{{- $detail = "연결 추적 테이블 사용률이 75%를 넘었어요." -}}{{- $action = "활성 연결 수와 시간대별 연결 생성량, 테이블 한도를 확인하세요." -}}
+                {{- else if eq $name "NodeMemoryHighUtilization" -}}{{- $title = "노드 메모리 부족" -}}{{- $detail = "메모리 사용률이 15분 이상 90%를 넘었어요." -}}{{- $action = "메모리 사용량이 큰 파드와 메모리 부족으로 종료된 기록을 확인하세요." -}}
+                {{- else if eq $name "NodeMemoryMajorPagesFaults" -}}{{- $title = "디스크에서 메모리 페이지 읽기 급증" -}}{{- $detail = "메모리 페이지를 디스크에서 읽는 횟수가 크게 늘었어요." -}}{{- $action = "사용 가능한 메모리와 디스크 읽기 지연을 함께 확인하세요." -}}
+                {{- else if eq $name "NodeNetworkInterfaceFlapping" -}}{{- $title = "네트워크 연결 상태 반복 변경" -}}{{- $detail = "네트워크 인터페이스가 자주 연결되거나 끊기고 있어요." -}}{{- $action = "인터페이스의 링크 상태와 커널 이벤트를 확인하세요." -}}
+                {{- else if eq $name "NodeNetworkReceiveErrs" -}}{{- $title = "네트워크 수신 오류 증가" -}}{{- $detail = "네트워크 인터페이스에서 패킷 수신 오류가 지속돼요." -}}{{- $action = "수신 오류와 패킷 손실, 인터페이스 통계를 확인하세요." -}}
+                {{- else if eq $name "NodeNetworkTransmitErrs" -}}{{- $title = "네트워크 송신 오류 증가" -}}{{- $detail = "네트워크 인터페이스에서 패킷 송신 오류가 지속돼요." -}}{{- $action = "송신 오류와 대기열, 인터페이스 통계를 확인하세요." -}}
+                {{- else if eq $name "NodeRAIDDegraded" -}}{{- $title = "RAID 중복성 저하" -}}{{- $detail = "RAID 배열에 정상 장치가 부족해 보호 수준이 낮아졌어요." -}}{{- $action = "배열의 상태와 장애 디스크, 예비 디스크 유무를 확인하세요." -}}
+                {{- else if eq $name "NodeRAIDDiskFailure" -}}{{- $title = "RAID 디스크 오류" -}}{{- $detail = "RAID 배열에서 장애 장치가 감지됐어요." -}}{{- $action = "해당 디스크의 상태와 스토리지 이벤트를 확인하세요." -}}
+                {{- else if eq $name "NodeSystemSaturation" -}}{{- $title = "노드 처리 부하 높음" -}}{{- $detail = "CPU 코어당 시스템 부하가 높은 상태가 지속돼요." -}}{{- $action = "실행 대기 중인 프로세스와 입출력 대기 시간을 확인하세요." -}}
+                {{- else if eq $name "NodeSystemdServiceCrashlooping" -}}{{- $title = "시스템 서비스 반복 재시작" -}}{{- $detail = "systemd 서비스가 짧은 시간에 여러 번 재시작됐어요." -}}{{- $action = "서비스의 마지막 종료 코드와 journal 로그를 확인하세요." -}}
+                {{- else if eq $name "NodeSystemdServiceFailed" -}}{{- $title = "시스템 서비스 실패" -}}{{- $detail = "systemd 서비스가 실패 상태예요." -}}{{- $action = "서비스 상태와 실패 직전 journal 로그를 확인하세요." -}}
+                {{- else if eq $name "NodeTextFileCollectorScrapeError" -}}{{- $title = "텍스트 메트릭 수집 실패" -}}{{- $detail = "node-exporter가 텍스트 파일 메트릭을 읽지 못했어요." -}}{{- $action = "수집 파일의 형식과 읽기 권한을 확인하세요." -}}
+                {{- else if eq $name "PrometheusBadConfig" -}}{{- $title = "Prometheus 설정 적용 실패" -}}{{- $detail = "Prometheus가 변경된 설정을 다시 읽지 못했어요." -}}{{- $action = "최근 설정 변경과 Prometheus의 설정 파싱 오류를 확인하세요." -}}
+                {{- else if eq $name "PrometheusDuplicateTimestamps" -}}{{- $title = "중복 시각 샘플 폐기" -}}{{- $detail = "같은 시계열에 시각이 같고 값이 다른 샘플이 들어오고 있어요." -}}{{- $action = "중복 수집 대상과 라벨 충돌, 메트릭 생성 시각을 확인하세요." -}}
+                {{- else if eq $name "PrometheusErrorSendingAlertsToAnyAlertmanager" -}}{{- $title = "모든 알림 서버로 전송 오류" -}}{{- $detail = "모든 Alertmanager 대상으로 알림 전송 오류율이 3%를 넘었어요." -}}{{- $action = "Alertmanager 가용성과 Prometheus의 알림 전송 로그를 확인하세요." -}}
+                {{- else if eq $name "PrometheusErrorSendingAlertsToSomeAlertmanagers" -}}{{- $title = "일부 알림 서버로 전송 오류" -}}{{- $detail = "특정 Alertmanager로 보내는 알림의 오류율이 1%를 넘었어요." -}}{{- $action = "해당 수신 서버의 응답 상태와 네트워크 오류를 확인하세요." -}}
+                {{- else if eq $name "PrometheusHighQueryLoad" -}}{{- $title = "Prometheus 쿼리 부하 높음" -}}{{- $detail = "동시에 처리할 수 있는 쿼리 수의 여유가 20% 미만이에요." -}}{{- $action = "장시간 실행 중인 쿼리와 대시보드 조회 주기를 확인하세요." -}}
+                {{- else if eq $name "PrometheusKubernetesListWatchFailures" -}}{{- $title = "Kubernetes 대상 탐색 실패" -}}{{- $detail = "Prometheus가 Kubernetes 리소스 목록이나 변경 사항을 읽지 못하고 있어요." -}}{{- $action = "목록 조회와 감시 권한, API 서버 응답을 확인하세요." -}}
+                {{- else if eq $name "PrometheusLabelLimitHit" -}}{{- $title = "수집 라벨 제한 초과" -}}{{- $detail = "라벨 개수나 길이 제한을 초과해 메트릭 수집에 실패했어요." -}}{{- $action = "수집 오류에 표시된 라벨과 재라벨링 설정을 확인하세요." -}}
+                {{- else if eq $name "PrometheusMissingRuleEvaluations" -}}{{- $title = "규칙 평가 누락" -}}{{- $detail = "이전 규칙 평가가 늦어 다음 평가를 건너뛰고 있어요." -}}{{- $action = "규칙 그룹의 실행 시간과 평가 주기를 비교하세요." -}}
+                {{- else if eq $name "PrometheusNotConnectedToAlertmanagers" -}}{{- $title = "알림 서버 연결 없음" -}}{{- $detail = "Prometheus가 연결할 수 있는 Alertmanager가 없어요." -}}{{- $action = "알림 서버의 엔드포인트와 Prometheus 탐색 설정을 확인하세요." -}}
+                {{- else if eq $name "PrometheusNotIngestingSamples" -}}{{- $title = "메트릭 수집 중단" -}}{{- $detail = "Prometheus에 새 샘플이 들어오지 않고 있어요." -}}{{- $action = "수집 대상 상태와 로컬 저장소 쓰기 오류를 확인하세요." -}}
+                {{- else if eq $name "PrometheusNotificationQueueRunningFull" -}}{{- $title = "알림 전송 대기열 포화 예상" -}}{{- $detail = "현재 추세라면 30분 안에 알림 대기열이 가득 차요." -}}{{- $action = "알림 유입량과 Alertmanager 응답 지연을 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorListErrors" -}}{{- $title = "모니터링 리소스 목록 조회 실패" -}}{{- $detail = "Prometheus Operator의 목록 조회에서 오류가 발생했어요." -}}{{- $action = "해당 컨트롤러의 조회 권한과 API 오류를 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorNodeLookupErrors" -}}{{- $title = "모니터링 노드 조회 오류" -}}{{- $detail = "Prometheus Operator가 노드 정보를 확인하는 중 오류가 발생했어요." -}}{{- $action = "노드 조회 권한과 Operator 로그를 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorNotReady" -}}{{- $title = "모니터링 컨트롤러 준비 지연" -}}{{- $detail = "Prometheus Operator가 리소스 변경을 처리할 준비가 되지 않았어요." -}}{{- $action = "Operator 파드 상태와 초기 동기화 로그를 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorReconcileErrors" -}}{{- $title = "모니터링 설정 반영 오류" -}}{{- $detail = "Prometheus Operator가 선언된 상태를 적용하는 중 오류가 반복돼요." -}}{{- $action = "오류가 발생한 리소스 이름과 최근 매니페스트 변경을 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorRejectedResources" -}}{{- $title = "모니터링 리소스 거부" -}}{{- $detail = "Prometheus Operator가 일부 리소스의 설정을 거부했어요." -}}{{- $action = "거부된 리소스의 이벤트에서 유효성 검사 오류를 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorStatusUpdateErrors" -}}{{- $title = "모니터링 상태 기록 오류" -}}{{- $detail = "Prometheus Operator가 리소스 상태를 갱신하지 못했어요." -}}{{- $action = "상태 갱신 권한과 API 서버 응답을 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorSyncFailed" -}}{{- $title = "모니터링 리소스 동기화 실패" -}}{{- $detail = "컨트롤러의 마지막 동기화가 실패했어요." -}}{{- $action = "해당 리소스의 상태 조건과 Operator 로그를 확인하세요." -}}
+                {{- else if eq $name "PrometheusOperatorWatchErrors" -}}{{- $title = "모니터링 리소스 감시 실패" -}}{{- $detail = "Prometheus Operator가 리소스 변경을 감시하는 중 오류가 발생했어요." -}}{{- $action = "감시 권한과 API 서버 연결 로그를 확인하세요." -}}
+                {{- else if eq $name "PrometheusOutOfOrderTimestamps" -}}{{- $title = "시각이 역전된 샘플 폐기" -}}{{- $detail = "이미 저장한 값보다 과거 시각의 샘플이 들어와 폐기되고 있어요." -}}{{- $action = "대상의 시계 오차와 중복 수집 설정을 확인하세요." -}}
+                {{- else if eq $name "PrometheusRemoteStorageFailures" -}}{{- $title = "원격 저장소 전송 실패" -}}{{- $detail = "Prometheus가 원격 저장소로 일부 샘플을 보내지 못했어요." -}}{{- $action = "원격 쓰기 응답 코드와 저장소의 수신 제한을 확인하세요." -}}
+                {{- else if eq $name "PrometheusRemoteWriteBehind" -}}{{- $title = "원격 쓰기 지연" -}}{{- $detail = "원격 저장소에 전달된 최신 샘플이 수집 시각보다 뒤처져 있어요." -}}{{- $action = "전송 대기량과 원격 저장소 처리 속도를 확인하세요." -}}
+                {{- else if eq $name "PrometheusRemoteWriteDesiredShards" -}}{{- $title = "원격 쓰기 병렬 처리 한도 도달" -}}{{- $detail = "계산된 원격 쓰기 샤드 수가 설정된 최대치를 넘었어요." -}}{{- $action = "전송량과 원격 응답 시간, 샤드 한도를 확인하세요." -}}
+                {{- else if eq $name "PrometheusRuleFailures" -}}{{- $title = "Prometheus 규칙 평가 실패" -}}{{- $detail = "Prometheus가 일부 규칙을 평가하지 못했어요." -}}{{- $action = "해당 규칙 그룹의 쿼리 오류와 실행 시간을 확인하세요." -}}
+                {{- else if eq $name "PrometheusSDRefreshFailure" -}}{{- $title = "수집 대상 탐색 갱신 실패" -}}{{- $detail = "서비스 탐색 목록을 갱신하는 중 오류가 발생했어요." -}}{{- $action = "탐색 방식별 오류 로그와 대상 API 연결을 확인하세요." -}}
+                {{- else if eq $name "PrometheusScrapeBodySizeLimitHit" -}}{{- $title = "수집 응답 크기 초과" -}}{{- $detail = "메트릭 응답이 허용 크기를 넘어 수집이 실패했어요." -}}{{- $action = "응답 크기가 급증한 대상과 메트릭 수를 확인하세요." -}}
+                {{- else if eq $name "PrometheusScrapeSampleLimitHit" -}}{{- $title = "수집 샘플 수 초과" -}}{{- $detail = "한 번에 수집한 샘플 수가 설정된 한도를 넘었어요." -}}{{- $action = "대상별 샘플 증가량과 라벨 조합 수를 확인하세요." -}}
+                {{- else if eq $name "PrometheusTSDBCompactionsFailing" -}}{{- $title = "시계열 저장소 블록 병합 실패" -}}{{- $detail = "Prometheus가 저장소 블록을 병합하지 못하고 있어요." -}}{{- $action = "저장소 여유 공간과 디스크 오류, 병합 로그를 확인하세요." -}}
+                {{- else if eq $name "PrometheusTSDBReloadsFailing" -}}{{- $title = "시계열 저장소 블록 로드 실패" -}}{{- $detail = "Prometheus가 디스크의 메트릭 블록을 다시 읽지 못했어요." -}}{{- $action = "블록 로드 오류와 볼륨의 연결 및 읽기 상태를 확인하세요." -}}
+                {{- else if eq $name "PrometheusTargetLimitHit" -}}{{- $title = "수집 대상 수 초과" -}}{{- $detail = "대상 수가 설정한 한도를 넘어서 일부 대상을 수집하지 못했어요." -}}{{- $action = "서비스 탐색 결과와 재라벨링 후 대상 수를 확인하세요." -}}
+                {{- else if eq $name "PrometheusTargetSyncFailure" -}}{{- $title = "수집 대상 동기화 실패" -}}{{- $detail = "Prometheus가 수집 대상 목록을 적용하지 못했어요." -}}{{- $action = "수집 작업의 설정과 대상 동기화 오류 로그를 확인하세요." -}}
+                {{- else if eq $name "TargetDown" -}}{{- $title = "메트릭 수집 대상 응답 없음" -}}{{- $detail = "같은 그룹에서 10%가 넘는 대상의 메트릭 수집이 실패했어요." -}}{{- $action = "Prometheus의 Targets 화면에서 실패한 주소와 오류를 확인하세요." -}}
+                {{- else if eq $name "Watchdog" -}}{{- $title = "알림 경로 점검" -}}{{- $detail = "알림 경로의 정상 동작을 확인하는 상시 신호예요." -}}{{- $action = "Discord에 표시되면 Watchdog 제외 경로를 확인하세요." -}}
+                {{- end -}}
+                {{- if gt (len $.Alerts) 1 -}}
+                  {{- if $closed }}✅ 종료{{ else if eq $level "critical" }}🔴 긴급{{ else if eq $level "warning" }}⚠️ 경고{{ else }}🔔 알림{{ end }} · **{{ printf "%.36s" $title }}**{{ "\n" }}
+                {{- end -}}
+                {{- if $closed -}}
+                  {{- if eq (len $.Alerts) 1 }}이 알림이 종료됐어요.{{ end -}}
+                {{- else -}}
+                  {{- if gt (len $.Alerts) 3 }}{{ $detail = printf "%.68s" $detail }}{{ end -}}
+                  {{- printf "%.150s" ($detail | reReplaceAll "[[:space:]]+" " " | reReplaceAll "@" "＠") -}}
+                {{- end -}}
+                {{- $target := or $l.persistentvolumeclaim $l.persistentvolume $l.deployment $l.statefulset $l.daemonset $l.horizontalpodautoscaler $l.poddisruptionbudget $l.job_name $l.node $l.pod $l.instance $l.service $l.job $l.name $l.cluster -}}
+                {{- $extra := or $l.container $l.mountpoint $l.condition $l.eviction_signal $l.device $l.integration $l.resource $l.remote_name $l.rule_group $l.controller $l.phase $l.master -}}
+                {{- if and (match "^Node" $name) $l.instance }}{{ $target = $l.instance }}{{ end -}}
+                {{- if and (match "^NodeSystemd" $name) $l.name }}{{ $extra = $l.name }}{{ end -}}
+                {{- if eq $name "JenkinsBuildFailed" -}}
+                  {{- $target = or $l.job $l.service "Jenkins" -}}
+                  {{- with $l.build }}{{ $extra = printf "#%s" . }}{{ end -}}
+                {{- end -}}
+                {{- $prefix := "" -}}
+                {{- with or $l.namespace $.GroupLabels.namespace }}{{ $prefix = printf "%s/" . }}{{ end -}}
+                {{- if or $l.node (match "^Node" $name) }}{{ $prefix = "" }}{{ end -}}
+                {{- if $target -}}
+                  {{- if or (not $closed) (eq (len $.Alerts) 1) }}{{ "\n" }}{{ end -}}
+                  **대상** `{{ printf "%.86s" (printf "%s%s" $prefix $target | reReplaceAll "[[:cntrl:]`]" "_") }}`
+                  {{- with $extra }} · `{{ printf "%.32s" (. | reReplaceAll "[[:cntrl:]`]" "_") }}`{{ end -}}
+                {{- end -}}
+                {{- if and $action (not $closed) }}{{ "\n" }}**먼저 확인** {{ $action }}{{ end -}}
+                {{- "\n" }}`{{ printf "%.60s" (or $name "Alert") }}`
+                {{- if and $closed (not .EndsAt.IsZero) }} · 종료 <t:{{ .EndsAt.Unix }}:f>{{ else if not .StartsAt.IsZero }} · 시작 <t:{{ .StartsAt.Unix }}:f>{{ end -}}
+                {{- with .Annotations.runbook_url -}}
+                  {{- if and (le (len $.Alerts) 3) (not $closed) (match "^https://runbooks[.]prometheus-operator[.]dev/runbooks/[a-zA-Z0-9/_-]{1,80}$" .) }} · [대응 가이드]({{ . }}){{ end -}}
+                {{- end -}}
+              {{- end -}}
+            {{- end -}}
+            {{- if gt (len .Alerts) 6 }}{{ "\n\n" }}전체 {{ len .Alerts }}건 중 6건 표시 · 나머지는 Alertmanager에서 확인하세요.{{ end -}}
+          # END discord_alerts.py
   inhibitRules:
     - sourceMatch:
         - name: severity
