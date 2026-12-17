@@ -4,7 +4,8 @@ Jenkins 컨트롤러는 `cicd`에서 실행하며 Kaniko 빌드 에이전트는 
 
 ## 사전 준비
 
-- [네임스페이스 매니페스트](../../infra/namespaces/namespaces.yaml)의 `cicd`(Pod Security `baseline`)와 `build`(`privileged`)를 준비한다. 빌드 Pod는 Trivy 캐시를 `hostPath`로 마운트한다.
+- [네임스페이스 매니페스트](../../infra/namespaces/namespaces.yaml)의 `cicd`(Pod Security `baseline`)와 `build`(`privileged`)를 준비한다.
+- [Trivy Server](../trivy/README.md)를 배포하고 서버 Pod가 Ready인지 확인한다. 인증 Secret이 없으면 새 빌드 에이전트의 Trivy 컨테이너가 시작되지 않는다.
 - 공개 웹훅에는 Gateway API와 [Istio Gateway](../../infra/istio/gateway.yaml)의 `public-gateway` 및 `https-wildcard` 리스너가 필요하다. 와일드카드 인증서와 DNS 구성은 [cert-manager](../../infra/cert-manager/)와 [external-dns](../../infra/external-dns/)를 따른다.
 - 아래 Secret을 해당 네임스페이스에 생성한다.
 
@@ -14,6 +15,7 @@ Jenkins 컨트롤러는 `cicd`에서 실행하며 Kaniko 빌드 에이전트는 
 | `cicd` | `jenkins-git-pat` | `token`. 컨트롤러 환경변수 `GIT_PAT`로 주입해 JCasC의 `github-token`에 연결 |
 | `build` | `ghcr-push` | `kubernetes.io/dockerconfigjson` 타입. Kaniko, Trivy, cosign에 GHCR 인증 설정 제공 |
 | `build` | `ghcr-pull` | `kubernetes.io/dockerconfigjson` 타입. 에이전트 Pod의 `imagePullSecrets`에서 참조 |
+| `build` | `trivy-server-auth` | `token`. `cicd`의 같은 이름의 Secret과 값을 맞춘다. [토큰 준비](../trivy/README.md#배포-전-준비) |
 | `build` | `cosign-key` | `cosign.key`, `password`. 개인 키는 `/cosign/key/cosign.key`에 마운트하고 암호는 `COSIGN_PASSWORD`로 주입 |
 
 자격 증명이 환경변수에 준비되어 있고, 서명에 사용할 개인 키 파일이 현재 디렉터리에 있으면 다음 명령으로 Secret을 생성할 수 있다. GHCR 푸시 자격에는 패키지 읽기·쓰기 권한을, 풀 자격에는 패키지 읽기 권한을 부여한다. GitHub PAT는 `GH_ORG` 아래에서 Jenkins가 탐색할 저장소에 접근할 수 있어야 한다.
@@ -63,16 +65,27 @@ JCasC는 `GH_ORG`를 전역 환경변수로 등록하고 `github-token` 자격 �
 
 `agent.podTemplates.kaniko`에는 Jenkins 연결용 `jnlp`와 `kaniko`, `trivy`, `cosign` 컨테이너가 있다. [cosign 이미지 Dockerfile](cosign-image/Dockerfile)은 cosign v2 바이너리를 Alpine에 복사한다. Jenkins에는 HTML Publisher 플러그인이 설치되며 `controller.javaOpts`는 게시한 HTML에 인라인 스타일과 스크립트를 허용한다.
 
-### Trivy 캐시
+### Trivy 서버 연결
 
-빌드 노드의 `/var/lib/trivy-cache`를 Trivy 컨테이너의 `/var/cache/trivy`에 마운트하고 같은 경로를 `TRIVY_CACHE_ROOT`로 전달한다. kubelet은 `DirectoryOrCreate`에 따라 노드에 디렉터리를 만든다. 캐시는 노드별로 유지된다. Trivy는 UID 0으로 실행되며 capability는 `DAC_OVERRIDE`만 추가한다.
+공통 `kaniko` 템플릿을 상속하는 새 에이전트 Pod에는 `istio.io/dataplane-mode: ambient` 라벨을 붙인다. [Trivy 접근 정책](../trivy/security.yaml)은 `build/kaniko-builder`에서 오는 포트 4954 요청을 허용한다. ambient는 Pod 전체에 적용되므로 첫 빌드에서 Jenkins 연결과 레지스트리 접근도 확인한다.
+
+Trivy 컨테이너만 `TRIVY_SERVER=http://trivy-server.cicd.svc.cluster.local:4954`와 `TRIVY_TOKEN`을 받는다. 토큰은 `build/trivy-server-auth`의 `token` 키를 참조한다. `TRIVY_CACHE_ROOT`를 설정하지 않아 공유 라이브러리가 잡별 경로를 만들지 않는다. 클라이언트 캐시는 컨테이너의 `/tmp/trivy`를 사용한다. 기존 노드의 `/var/lib/trivy-cache`는 마운트하거나 삭제하지 않는다.
+
+동기화 전에 `argocd app diff jenkins`로 컨트롤러 Pod 템플릿 변경 여부를 확인한다. 동기화 후 새로 생성된 에이전트의 이름을 `BUILD_POD`에 지정하고 이미지 스캔을 마친 뒤 Pod가 종료되기 전에 확인한다. 아래 명령은 토큰 값을 출력하지 않는다.
 
 ```bash
 kubectl -n build get pods -o wide
-kubectl -n build exec "$BUILD_POD" -c trivy -- du -sh /var/cache/trivy
+kubectl -n build get pod "$BUILD_POD" -L istio.io/dataplane-mode
+kubectl -n build exec "$BUILD_POD" -c trivy -- sh -ec '
+  test "$TRIVY_SERVER" = http://trivy-server.cicd.svc.cluster.local:4954
+  test -n "$TRIVY_TOKEN"
+  test -z "${TRIVY_CACHE_ROOT:-}"
+  test "$TRIVY_CACHE_DIR" = /tmp/trivy
+  test ! -e "$TRIVY_CACHE_DIR/db/trivy.db"
+'
 ```
 
-`BUILD_POD`에 실행 중인 빌드 Pod 이름을 지정한다.
+먼저 `svc-web`으로 JSON·HTML 리포트와 후속 단계를 확인한다. 서버 접속 실패나 인증 거부 시에는 스캔 단계에서 실패하고 Sign과 Bump가 실행되지 않아야 한다. Java 이미지의 추가 캐시 사용량은 별도로 측정한다.
 
 ## 접근과 상태 확인
 
@@ -93,7 +106,7 @@ HTTPRoute의 `Accepted`와 `ResolvedRefs`가 `True`인지 확인한다. 연결�
 kubectl -n build get pods
 kubectl -n build describe pod "$BUILD_POD"
 kubectl -n build logs "$BUILD_POD" -c kaniko
-kubectl -n build get secret ghcr-push ghcr-pull cosign-key
+kubectl -n build get secret ghcr-push ghcr-pull cosign-key trivy-server-auth
 ```
 
 ## 버전 변경

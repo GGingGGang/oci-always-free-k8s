@@ -26,7 +26,7 @@ flowchart LR
 2. [클러스터 기반 구성](kubernetes/infra/README.md)에 따라 네임스페이스, Gateway API, Istio, DNS와 TLS를 설정한다.
 3. [플랫폼 안내](kubernetes/platform/README.md)에 따라 Argo CD를 부트스트랩하고 각 서비스를 설치한다. 플랫폼 Application 정의는 이 저장소에서 관리하고, 애플리케이션 배포 진입점은 [app-layer.yaml](kubernetes/platform/argocd/apps/app-layer.yaml)이 가리키는 `k8s-gitops` 저장소에 둔다.
 
-빌드별 취약점 DB 중복 저장을 줄이는 서버 구성은 [Trivy Server 안내](kubernetes/platform/trivy/README.md)에 있다. 서버 배포와 Jenkins 클라이언트 전환을 나눠 검증한다.
+[Trivy Server](kubernetes/platform/trivy/README.md)가 취약점 DB를 관리한다. [Jenkins 공통 빌드 에이전트](kubernetes/platform/jenkins/README.md#trivy-서버-연결)는 서버에 스캔을 요청하고 임시 캐시를 컨테이너에 둔다.
 
 기본 도메인 `ggang.cloud`를 바꿀 때는 저장소 루트에서 `bash init.sh <새-도메인>`을 실행한다. 스크립트가 표시하는 파일 목록을 확인하고 치환한 뒤 `git diff`로 결과를 검토한다.
 

@@ -26,7 +26,7 @@ Jenkins는 JCasC에 등록된 `jenkins-shared-library`에서 파이프라인을 
 ## 구성 간 의존성
 
 - **Jenkins**는 `cicd`와 `build`의 RBAC 및 Secret을 준비한 뒤 배포한다. 공개 웹훅 경로 `ci-hook.ggang.cloud/github-webhook/`는 Gateway API, Istio `public-gateway`의 `https-wildcard` 리스너, 와일드카드 TLS 인증서와 DNS 구성을 사용한다. Argo CD와 Jenkins 관리자 UI의 공개 경로는 매니페스트에서 주석 처리되어 있다. [Jenkins 웹훅 설정](jenkins/README.md)
-- **Trivy Server**는 인증 Secret과 노드 디스크 여유, Istio ambient 구성을 준비한 뒤 배포한다. 클라이언트는 `build/kaniko-builder` 계정과 Pod의 ambient 라벨이 필요하며, 기존 Jenkins 파이프라인 전환은 별도 변경이다. [서버 배포와 연결 조건](trivy/README.md)
+- **Trivy Server**는 `cicd`와 `build`에 동일한 인증 토큰을 준비하고 노드 디스크 여유와 Istio ambient 구성을 확인한 뒤 배포한다. [서버](trivy/README.md)가 Ready가 되면 [Jenkins 공통 에이전트](jenkins/README.md#trivy-서버-연결)를 동기화한다. 새 빌드 Pod는 `build/kaniko-builder` 계정과 ambient 라벨로 서버에 연결한다.
 - **모니터링**은 Kube Prometheus Stack의 CRD와 Prometheus PVC를 먼저 준비한다. Loki와 Tempo의 공유 PVC 경로를 준비해 각각 동기화한 뒤 두 저장소가 준비되면 Alloy를 동기화한다. [모니터링 초기 동기화 순서](monitoring/README.md#초기-동기화-순서)
 - **NATS와 OpenBao**는 `data`의 `nats-js-nats-0` PVC를 공유한다. NATS의 PodMonitor에 필요한 CRD를 먼저 준비하고, NATS Pod와 PVC가 준비되면 OpenBao용 저장 경로를 준비한다. OpenBao 설치에는 OCI KMS 키와 워커 노드의 instance principal 권한도 필요하다. [NATS 배포](nats/README.md), [OpenBao 설치](openbao/README.md)
 - **Kyverno** 서명 검증 정책은 Kyverno 차트와 CRD를 먼저 동기화한 뒤 적용한다. [Kyverno 설치](kyverno/README.md)

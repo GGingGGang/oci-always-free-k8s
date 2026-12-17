@@ -1,6 +1,6 @@
 # Trivy Server
 
-취약점 DB를 `cicd`의 Trivy Server 하나에서 관리한다. 먼저 svc-web 클라이언트만 연결해 잡별 DB 중복 저장을 줄인다. 서버를 배포해도 기존 Jenkins 에이전트와 공유 라이브러리는 자동으로 서버 모드로 전환되지 않는다.
+취약점 DB를 `cicd`의 Trivy Server 하나에서 관리한다. [Jenkins 공통 에이전트](../jenkins/README.md#trivy-서버-연결)는 서버 모드로 이미지를 스캔한다. 서버와 인증 Secret을 먼저 준비한 뒤 Jenkins 설정을 동기화하고 첫 빌드는 `svc-web`으로 검증한다.
 
 ## 구성
 
@@ -78,13 +78,13 @@ kubectl -n cicd logs deployment/trivy-server -c trivy --tail=100
 
 ## Jenkins 연결 단계
 
-`build` 네임스페이스 전체는 현재 ambient로 설정되어 있지 않다. 연결을 시험할 Pod와 이후 전환할 svc-web 에이전트 Pod에만 `istio.io/dataplane-mode: ambient` 라벨을 넣고, `serviceAccountName: kaniko-builder`를 사용한다. 이 조건이 없으면 서버의 STRICT mTLS·접근 정책에 의해 거부된다. 정책의 기본 trust domain은 `cluster.local`이다.
+`build` 네임스페이스에서 [공통 kaniko 템플릿](../jenkins/values.yaml)이 에이전트 Pod에 `istio.io/dataplane-mode: ambient` 라벨과 `kaniko-builder` ServiceAccount를 지정한다. 별도 시험 Pod에도 두 설정을 동일하게 적용한다. 서버는 STRICT mTLS와 [접근 정책](security.yaml)을 사용하며 기본 trust domain은 `cluster.local`이다.
 
-클라이언트에는 서버 주소와 `build/trivy-server-auth`의 토큰을 환경변수로 전달한다. 레지스트리 인증은 기존 빌드 Pod의 설정을 사용한다. 정상 토큰으로 기존 web 이미지를 시험 스캔한 뒤, 토큰을 생략하거나 잘못 넣은 스캔 요청이 실패하는지 확인한다.
+클라이언트는 `TRIVY_SERVER`와 `build/trivy-server-auth`에서 주입된 `TRIVY_TOKEN`을 사용한다. 레지스트리 인증은 기존 빌드 Pod의 설정을 사용한다. 시험 Pod에서 같은 web 이미지를 정상 토큰으로 스캔한 뒤, 토큰 없이 요청했을 때 `invalid token`으로 거부되는지 확인한다.
 
 `/healthz`와 `/version`은 Trivy에서 토큰을 요구하지 않는 상태 조회 경로이므로, 이 경로의 성공만으로 토큰 인증을 검증하지 않는다. 실제 이미지 스캔 요청으로 확인한다. 서버 정책은 다른 Pod의 접근을 제한하며 kubelet 상태 검사는 ambient의 probe 처리 경로를 사용한다.
 
-Jenkins 공유 라이브러리의 svc-web 전환은 별도 변경이다. 그때 기존 JSON·HTML 리포트와 수정 가능한 CRITICAL 차단을 유지하고, 서버 오류 시 Sign·Bump가 실행되지 않도록 검증한다. 서버로 전환해도 클라이언트의 이미지 분석은 남고 Java DB 등의 모든 캐시가 서버로 이동하는 것은 아니다. 기존 노드 캐시 정리와 전체 절감량 확인은 별도로 기록한다.
+공유 라이브러리의 기존 JSON·HTML 리포트와 수정 가능한 CRITICAL 차단 기준을 확인하고, 서버 오류 시 Sign·Bump가 실행되지 않는지 검증한다. 클라이언트는 이미지 분석을 계속 수행한다. Java DB 등 추가 캐시와 노드별 디스크 절감량은 별도로 기록한다.
 
 ## 근거
 
